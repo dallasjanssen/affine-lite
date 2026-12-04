@@ -79,9 +79,11 @@ show an AI button (upstream turns it on for iOS only), and the server cannot
 change that.
 
 Chat sends the model the text of the open note and of any notes you attach.
-It also searches your other notes by keyword, sends the best few matches, and
-sends the list of note titles. Trashed notes are left out. This is plain word
-matching, and text inside tables (database blocks) is not read.
+For anything else, the model can search your notes by keyword and open the ones
+it wants, up to 5 rounds per question. It also gets the list of note titles.
+Trashed notes are left out, and text inside tables (database blocks) is not read.
+If the model cannot use tools, the server searches once before asking it.
+The search steps are not shown in the chat.
 Writing actions send the selected text. Chats are saved in the SQLite database.
 
 Not included: image generation, mind maps, slides, web search, and attaching files to a chat (images work if the model reads them).

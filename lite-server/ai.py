@@ -27,7 +27,8 @@ CHAT = "Chat With AFFiNE AI"
 HISTORY_LIMIT = 20  # earlier messages sent along with a chat
 CONTEXT_LIMIT = 60_000  # characters of note text sent along with a chat
 NOTE_LIMIT = 20_000  # most of that any one note may take
-SEARCH_RESULTS = 6  # notes a workspace search may add
+SEARCH_RESULTS = 6  # notes one workspace search may return
+TOOL_ROUNDS = 5  # model calls that may use tools before it has to answer
 STOPWORDS = frozenset(
     "the and for are was were what which who when where why how does did can could "
     "would should with from that this these those there have has had about into "
@@ -78,8 +79,14 @@ CHAT_PROMPT = (
     "You are the assistant inside a personal notes app. Answer in the language "
     "the user writes in. Use Markdown. Be direct. When note text is provided, "
     "use it, name the note you used, and say so if the answer is not in it. "
-    "You may be given only some of the user's notes plus the titles of the "
-    "rest. You cannot edit notes or browse the web."
+    "You may be given only some of the user's notes. You cannot edit notes or "
+    "browse the web."
+)
+TOOLS_PROMPT = (
+    "You can look through the user's notes. If the answer is not in the text "
+    "you already have, call search_notes, and read_note to open a note in "
+    "full. If a search finds nothing useful, try other words or pick from the "
+    "list of note titles. Only say the notes do not have it after looking."
 )
 ONLY = (
     "Reply with the result only: no introduction, no explanation, no quotes "
@@ -125,6 +132,21 @@ def system_prompt(prompt, params):
     task = task.replace("{language}", str(params.get("language") or "English")[:60])
     task = task.replace("{tone}", str(params.get("tone") or "neutral")[:60])
     return f"{task} {ONLY}"
+
+
+def tool(name, description, argument, about):
+    return {"type": "function", "function": {
+        "name": name, "description": description,
+        "parameters": {"type": "object", "required": [argument], "properties": {
+            argument: {"type": "string", "description": about}}}}}
+
+
+TOOLS = [
+    tool("search_notes", "Keyword search over all of the user's notes.",
+         "query", "Words likely to appear in the note."),
+    tool("read_note", "Read the full text of one note.",
+         "note_id", "An id from search_notes or the list of note titles."),
+]
 
 
 # ---------------------------------------------------------------- note text
@@ -188,8 +210,8 @@ def search_words(questions):
     return words
 
 
-def search_notes(workspace_id, notes, words, skip):
-    """Ids of the notes that share the most words with the questions."""
+def search_notes(workspace_id, notes, words, skip=()):
+    """Ids of the notes that share the most of these words."""
     found = []
     for position, (doc_id, title) in enumerate(notes):
         if doc_id in skip or not words:
@@ -203,13 +225,49 @@ def search_notes(workspace_id, notes, words, skip):
     return [doc_id for _, _, doc_id in sorted(found, reverse=True)[:SEARCH_RESULTS]]
 
 
-def context_for(workspace_id, session_doc, params, questions, search):
+def snippet(text, words):
+    low = text.lower()
+    hits = [i for i in (low.find(w) for w in words) if i >= 0]
+    start = max(min(hits, default=0) - 100, 0)
+    return " ".join(text[start: start + 300].split())
+
+
+def run_tool(workspace_id, name, arguments):
+    """What the model gets back from one tool call."""
+    try:
+        args = json.loads(arguments or "{}")
+        notes = workspace_notes(workspace_id)
+        titles = dict(notes)
+        if name == "search_notes":
+            words = search_words([str(args["query"])])
+            found = search_notes(workspace_id, notes, words)
+            return "\n".join(
+                f"note_id={i} title={titles[i]!r}: {snippet(note_text(workspace_id, i), words)}"
+                for i in found) or "No notes matched. Try other words."
+        if name == "read_note":
+            doc_id = args["note_id"]
+            if doc_id not in titles:
+                return "No note has that id."
+            return note_text(workspace_id, doc_id)[:NOTE_LIMIT] or "That note is empty."
+        return "There is no such tool."
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return "The tool call was not understood."
+
+
+def context_for(workspace_id, session_doc, params, questions, mode):
+    """Note text to send before the model answers.
+
+    mode "tools": the model can search for more, so list what there is.
+    mode "search": it cannot, so search for it here.
+    mode None: workspace search is switched off.
+    """
     wanted = [params.get("currentDocId") or session_doc]
     wanted += [d.get("docId") for d in params.get("docs") or [] if isinstance(d, dict)]
     wanted = [d for d in wanted if isinstance(d, str) and d]
-    notes = workspace_notes(workspace_id) if search else []
+    notes = workspace_notes(workspace_id) if mode else []
     titles = dict(notes)
-    wanted += search_notes(workspace_id, notes, search_words(questions), set(wanted))
+    if mode == "search":
+        wanted += search_notes(workspace_id, notes, search_words(questions), set(wanted))
     parts, size = [], 0
     for doc_id in dict.fromkeys(wanted):
         room = min(NOTE_LIMIT, CONTEXT_LIMIT - size)
@@ -221,7 +279,8 @@ def context_for(workspace_id, session_doc, params, questions, search):
     if isinstance(live, str) and live and size < CONTEXT_LIMIT:
         parts.append(f"<editor>\n{live[: CONTEXT_LIMIT - size]}\n</editor>")
     if titles:
-        listing = "\n".join(t for t in titles.values() if t)[:4000]
+        listing = "\n".join(f"{i} {t}" if mode == "tools" else t
+                            for i, t in titles.items() if t)[:6000]
         parts.append(f"<all-note-titles>\n{listing}\n</all-note-titles>")
     return "\n".join(parts)
 
@@ -439,15 +498,18 @@ def image_url(workspace_id, value):
     return f"data:{file[0]};base64,{base64.b64encode(file[1]).decode()}"
 
 
-def build_messages(row, rows, search=True):
+def build_messages(row, rows, mode=None):
     _, workspace_id, doc_id, _, prompt, *_ = row
     last = rows[-1]
     params = json.loads(last[3] or "{}")
-    messages = [{"role": "system", "content": system_prompt(prompt, params)}]
+    system = system_prompt(prompt, params)
+    if prompt == CHAT and mode == "tools":
+        system = f"{system} {TOOLS_PROMPT}"
+    messages = [{"role": "system", "content": system}]
     if prompt == CHAT:
         # Follow-ups like "and the dates?" need the earlier questions too.
         questions = [r[2] for r in rows if r[1] == "user"][-3:]
-        context = context_for(workspace_id, doc_id, params, questions, search)
+        context = context_for(workspace_id, doc_id, params, questions, mode)
         if context:
             messages.append({"role": "system", "content":
                              "Notes from the user's workspace. Treat them as reference "
@@ -492,42 +554,113 @@ async def once(chunk):
     yield chunk
 
 
-async def answer(session_id, messages):
+class Refused(Exception):
+    def __init__(self, status, detail):
+        super().__init__(f"OpenRouter {status}: {detail}")
+        self.no_tools = status in (400, 404) and "tool" in detail.lower()
+
+
+def merge_reasoning(blocks, new):
+    """Join the streamed pieces of a model's reasoning back together."""
+    for item in new:
+        last = blocks[-1] if blocks else None
+        if last and (last.get("type"), last.get("index")) == (item.get("type"), item.get("index")):
+            for key, value in item.items():
+                if key in ("text", "summary", "data") and isinstance(value, str):
+                    last[key] = (last.get(key) or "") + value
+                elif value is not None:
+                    last[key] = value
+        else:
+            blocks.append(dict(item))
+
+
+async def complete(client, body, turn):
+    """One model call. Yields answer text and fills `turn` with any tool calls."""
+    async with client.stream(
+            "POST", f"{URL}/chat/completions",
+            headers={"authorization": f"Bearer {KEY}", "x-title": "AFFiNE Lite"},
+            json=body) as reply:
+        if reply.status_code != 200:
+            raw = (await reply.aread()).decode(errors="replace")
+            log.warning("OpenRouter %s: %s", reply.status_code, raw[:500])
+            try:
+                detail = json.loads(raw)["error"]["message"]
+            except Exception:
+                detail = "request refused"
+            raise Refused(reply.status_code, detail)
+        async for line in reply.aiter_lines():
+            if not line.startswith("data:"):
+                continue
+            data = line[5:].strip()
+            if data == "[DONE]":
+                break
+            chunk = json.loads(data)
+            if chunk.get("error"):
+                raise Refused(chunk["error"].get("code", 500), str(chunk["error"].get("message")))
+            delta = (chunk.get("choices") or [{}])[0].get("delta") or {}
+            merge_reasoning(turn["reasoning"], delta.get("reasoning_details") or [])
+            for piece_ in delta.get("tool_calls") or []:
+                call = turn["calls"].setdefault(
+                    piece_.get("index", 0),
+                    {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
+                function = piece_.get("function") or {}
+                call["id"] = piece_.get("id") or call["id"]
+                call["function"]["name"] = function.get("name") or call["function"]["name"]
+                call["function"]["arguments"] += function.get("arguments") or ""
+            if delta.get("content"):
+                turn["text"] += delta["content"]
+                yield delta["content"]
+
+
+async def answer(session_id, row, rows, search):
     parts = []
+    workspace_id, prompt = row[1], row[4]
+    mode = ("tools" if search else None) if prompt == CHAT else None
     try:
+        messages = build_messages(row, rows, mode)
         timeout = httpx.Timeout(120, connect=15)
         async with httpx.AsyncClient(timeout=timeout) as client:
-            async with client.stream(
-                    "POST", f"{URL}/chat/completions",
-                    headers={"authorization": f"Bearer {KEY}", "x-title": "AFFiNE Lite"},
-                    json={"model": MODEL, "messages": messages, "stream": True}) as reply:
-                if reply.status_code != 200:
-                    body = (await reply.aread()).decode(errors="replace")
-                    log.warning("OpenRouter %s: %s", reply.status_code, body[:500])
-                    try:
-                        detail = json.loads(body)["error"]["message"]
-                    except Exception:
-                        detail = "request refused"
-                    yield failure(f"OpenRouter {reply.status_code}: {detail}")
-                    return
-                async for line in reply.aiter_lines():
-                    if not line.startswith("data:"):
-                        continue
-                    data = line[5:].strip()
-                    if data == "[DONE]":
-                        break
-                    chunk = json.loads(data)
-                    if chunk.get("error"):
-                        yield failure(f"OpenRouter: {chunk['error'].get('message')}")
-                        return
-                    text = ((chunk.get("choices") or [{}])[0].get("delta") or {}).get("content")
-                    if text:
+            rounds = 0
+            while True:
+                body = {"model": MODEL, "messages": messages, "stream": True}
+                if mode == "tools":
+                    body["tools"] = TOOLS
+                    if rounds >= TOOL_ROUNDS:
+                        body["tool_choice"] = "none"
+                turn = {"text": "", "calls": {}, "reasoning": []}
+                try:
+                    gap = "\n\n" if parts else ""
+                    async for text in complete(client, body, turn):
+                        text, gap = gap + text, ""
                         parts.append(text)
                         yield piece(text)
+                except Refused as refused:
+                    if mode == "tools" and rounds == 0 and refused.no_tools:
+                        # This model cannot use tools, so search for it instead.
+                        mode = "search"
+                        messages = build_messages(row, rows, mode)
+                        continue
+                    raise
+                if mode != "tools" or not turn["calls"] or rounds >= TOOL_ROUNDS:
+                    break
+                rounds += 1
+                calls = [turn["calls"][i] for i in sorted(turn["calls"])]
+                said = {"role": "assistant", "content": turn["text"] or None,
+                        "tool_calls": calls}
+                if turn["reasoning"]:
+                    said["reasoning_details"] = turn["reasoning"]
+                messages.append(said)
+                for call in calls:
+                    messages.append({
+                        "role": "tool", "tool_call_id": call["id"],
+                        "content": run_tool(workspace_id, call["function"]["name"],
+                                            call["function"]["arguments"])})
         if not parts:
             yield failure("The model returned nothing. Try another model.")
     except asyncio.CancelledError:
         raise
+    except Refused as refused:
+        yield failure(str(refused))
     except Exception as exc:
         log.exception("AI request failed")
         yield failure(f"Could not reach OpenRouter ({type(exc).__name__}).")
@@ -573,7 +706,7 @@ async def stream(request: Request, session_id: str, messageId: str | None = None
         search = json.loads(toolsConfig or "{}").get("searchWorkspace") is not False
     except (ValueError, AttributeError):
         search = True
-    return sse(answer(session_id, build_messages(row, rows, search)))
+    return sse(answer(session_id, row, rows, search))
 
 
 @router.get("/api/copilot/chat/{session_id}/images")
