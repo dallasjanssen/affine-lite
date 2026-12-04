@@ -80,6 +80,11 @@ db.executescript(
     PRAGMA synchronous=NORMAL;
     CREATE TABLE IF NOT EXISTS sessions(
       token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS app_sessions(
+      id TEXT PRIMARY KEY, installation TEXT NOT NULL,
+      access_hash TEXT NOT NULL, access_expires INTEGER NOT NULL,
+      refresh_hash TEXT NOT NULL, previous_hash TEXT, attempt TEXT,
+      refresh_expires INTEGER NOT NULL, absolute_expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS workspaces(
       id TEXT PRIMARY KEY, created_at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS docs(
@@ -171,7 +176,55 @@ def valid_session(token):
     return row is not None
 
 
+# The desktop and phone apps hold tokens instead of a cookie: a short-lived
+# access token and a refresh token that is replaced each time it is used.
+
+ACCESS_SECONDS = 3600
+REFRESH_SECONDS = 90 * 24 * 3600
+ABSOLUTE_SECONDS = 365 * 24 * 3600
+exchange_codes = {}  # one-time code -> expiry
+
+
+def app_hash(token):
+    # Keyed with the password, so changing it signs every app out.
+    return hmac.new(PASSWORD.encode(), token.encode(), hashlib.sha256).hexdigest()
+
+
+def derive(token, label):
+    return hmac.new(token.encode(), label.encode(), hashlib.sha256).hexdigest()
+
+
+def bearer(request: Request):
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    return token.strip() if scheme.lower() == "bearer" else ""
+
+
+def access_problem(token):
+    """None if the access token is good, otherwise the code the apps act on."""
+    row = db.execute(
+        "SELECT access_expires FROM app_sessions WHERE access_hash=?",
+        (app_hash(token),),
+    ).fetchone()
+    if not row:
+        return "ACCESS_TOKEN_INVALID"
+    return "ACCESS_TOKEN_EXPIRED" if row[0] <= time.time() else None
+
+
+def token_response(session_id, refresh_token, refresh_expires, absolute_expires):
+    return {
+        "tokenType": "Bearer",
+        "accessToken": derive(refresh_token, "access"),
+        "expiresIn": ACCESS_SECONDS,
+        "refreshToken": refresh_token,
+        "refreshExpiresAt": iso(refresh_expires * 1000),
+        "session": {"id": session_id, "absoluteExpiresAt": iso(absolute_expires * 1000)},
+    }
+
+
 def signed_in(request: Request):
+    token = bearer(request)
+    if token:
+        return access_problem(token) is None
     return valid_session(request.cookies.get(COOKIE))
 
 
@@ -186,6 +239,34 @@ def error(status, name, message):
 
 api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 sign_in_lock = asyncio.Lock()
+
+# Pages inside the official apps. They call this server from another origin.
+APP_ORIGINS = {"assets://.", "assets://another-host", "https://localhost"}
+# These carry their own proof, so a stale access token must not block them.
+NO_BEARER_CHECK = {
+    "/api/auth/preflight", "/api/auth/sign-in", "/api/auth/session/exchange",
+    "/api/auth/session/refresh", "/api/auth/session/revoke",
+}
+
+
+@api.middleware("http")
+async def apps(request: Request, call_next):
+    origin = request.headers.get("origin")
+    cors = {}
+    if origin in APP_ORIGINS:
+        cors = {"access-control-allow-origin": origin,
+                "access-control-allow-credentials": "true", "vary": "Origin"}
+        if request.method == "OPTIONS":
+            return Response(status_code=204, headers=cors | {
+                "access-control-allow-methods": "GET, HEAD, POST, PUT, DELETE, OPTIONS",
+                "access-control-allow-headers":
+                    request.headers.get("access-control-request-headers", ""),
+                "access-control-max-age": "600"})
+    token = bearer(request)
+    problem = token and request.url.path not in NO_BEARER_CHECK and access_problem(token)
+    response = error(401, problem, "Sign in again.") if problem else await call_next(request)
+    response.headers.update(cors)
+    return response
 
 
 @api.get("/info")
@@ -220,6 +301,14 @@ async def sign_in(request: Request):
         async with sign_in_lock:  # one failed guess per second, server-wide
             await asyncio.sleep(1)
         return error(401, "WRONG_SIGN_IN_CREDENTIALS", "Wrong email or password.")
+    if request.headers.get("x-affine-client-kind") == "native":
+        # No cookie: the app trades this code for tokens straight away.
+        now = time.time()
+        for old in [c for c, expiry in exchange_codes.items() if expiry <= now]:
+            del exchange_codes[old]
+        code = secrets.token_urlsafe(32)
+        exchange_codes[code] = now + 60
+        return USER | {"exchangeCode": code}
     token = secrets.token_urlsafe(32)
     db.execute("DELETE FROM sessions WHERE expires_at<=?", (int(time.time()),))
     db.execute(
@@ -232,6 +321,64 @@ async def sign_in(request: Request):
         samesite="lax", secure=SECURE_COOKIE,
     )
     return response
+
+
+@api.post("/api/auth/session/exchange")
+async def exchange(request: Request):
+    body = await request.json()
+    if exchange_codes.pop(str(body.get("code", "")), 0) <= time.time():
+        return error(401, "AUTH_SESSION_EXPIRED", "Sign in again.")
+    now = int(time.time())
+    installation = str(body.get("installationId", ""))[:100]
+    db.execute("DELETE FROM app_sessions WHERE installation=? OR refresh_expires<=?",
+               (installation, now))
+    session_id, refresh_token = str(uuid.uuid4()), secrets.token_hex(32)
+    refresh_expires, absolute = now + REFRESH_SECONDS, now + ABSOLUTE_SECONDS
+    db.execute(
+        "INSERT INTO app_sessions VALUES(?,?,?,?,?,NULL,NULL,?,?)",
+        (session_id, installation, app_hash(derive(refresh_token, "access")),
+         now + ACCESS_SECONDS, app_hash(refresh_token), refresh_expires, absolute))
+    return token_response(session_id, refresh_token, refresh_expires, absolute)
+
+
+@api.post("/api/auth/session/refresh")
+async def refresh(request: Request):
+    old = str((await request.json()).get("refreshToken", ""))
+    attempt = request.headers.get("x-affine-refresh-attempt") or secrets.token_hex(16)
+    old_hash, now = app_hash(old), int(time.time())
+    row = db.execute(
+        """SELECT id, refresh_hash, previous_hash, attempt, refresh_expires,
+                  absolute_expires FROM app_sessions
+           WHERE refresh_hash=? OR previous_hash=?""", (old_hash, old_hash)).fetchone()
+    if not row:
+        return error(401, "REFRESH_TOKEN_INVALID", "Sign in again.")
+    session_id, current, previous, last_attempt, expires, absolute = row
+    if expires <= now or absolute <= now:
+        db.execute("DELETE FROM app_sessions WHERE id=?", (session_id,))
+        return error(401, "AUTH_SESSION_EXPIRED", "Sign in again.")
+    new = derive(old, "refresh:" + attempt)
+    if old_hash == previous:
+        # The same attempt again means the app missed the reply, so repeat it.
+        # Anything else means an old token is being replayed.
+        if attempt != last_attempt:
+            db.execute("DELETE FROM app_sessions WHERE id=?", (session_id,))
+            return error(401, "REFRESH_TOKEN_REUSED", "Sign in again.")
+        return token_response(session_id, new, expires, absolute)
+    expires = min(now + REFRESH_SECONDS, absolute)
+    db.execute(
+        """UPDATE app_sessions SET access_hash=?, access_expires=?, refresh_hash=?,
+           previous_hash=?, attempt=?, refresh_expires=? WHERE id=?""",
+        (app_hash(derive(new, "access")), now + ACCESS_SECONDS, app_hash(new),
+         old_hash, attempt, expires, session_id))
+    return token_response(session_id, new, expires, absolute)
+
+
+@api.post("/api/auth/session/revoke")
+async def revoke(request: Request):
+    old_hash = app_hash(str((await request.json()).get("refreshToken", "")))
+    db.execute("DELETE FROM app_sessions WHERE refresh_hash=? OR previous_hash=?",
+               (old_hash, old_hash))
+    return {}
 
 
 @api.get("/api/auth/session")
@@ -487,7 +634,15 @@ class Server(socketio.AsyncServer):
         await super()._handle_connect(eio_sid, namespace, data)
 
 
-sio = Server(async_mode="asgi", max_http_buffer_size=50_000_000)
+def allowed_origin(origin, environ):
+    host = environ.get("HTTP_X_FORWARDED_HOST") or environ.get("HTTP_HOST", "")
+    proto = environ.get("HTTP_X_FORWARDED_PROTO") or environ.get("wsgi.url_scheme", "http")
+    same = f"{proto.split(',')[0].strip()}://{host.split(',')[0].strip()}"
+    return origin in APP_ORIGINS or origin == same
+
+
+sio = Server(async_mode="asgi", max_http_buffer_size=50_000_000,
+             cors_allowed_origins=allowed_origin)
 
 
 def room(data, doc_id=None):
@@ -504,6 +659,8 @@ def socket_error(name, message):
 
 @sio.event
 async def connect(sid, environ, auth=None):
+    if isinstance(auth, dict) and auth.get("token"):
+        return None if access_problem(str(auth["token"])) is None else False
     cookies = SimpleCookie(environ.get("HTTP_COOKIE", ""))
     if COOKIE not in cookies or not valid_session(cookies[COOKIE].value):
         return False

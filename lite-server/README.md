@@ -66,6 +66,12 @@ passes WebSockets. To try it over plain HTTP on your own machine, add
 
 Data lives in `lite-server/data/` (change with `LITE_DATA`). Back up that folder.
 
+## Official apps
+
+In the desktop or Android app, add a self-hosted server with your https://
+address and sign in with the same email and password. Changing the password
+signs the apps out.
+
 ## Works now (tested in Chromium)
 
 - Password sign-in
@@ -77,7 +83,8 @@ Data lives in `lite-server/data/` (change with `LITE_DATA`). Back up that folder
 ## Not done or not tested
 
 - The Docker image and deploy (first built by the workflow, not tested here)
-- Android app (not built or tested)
+- The official desktop and Android apps (server side is in place, not yet tried
+  with the real apps)
 - Offline edits followed by reconnect
 - Adding and viewing your own attachments, trash and delete
 - Server-side search, AI, version history, public sharing
