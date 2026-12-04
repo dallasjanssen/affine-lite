@@ -21,7 +21,7 @@ FROM python:3.13-slim
 WORKDIR /app/lite-server
 COPY lite-server/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY lite-server/app.py .
+COPY lite-server/app.py lite-server/ai.py ./
 # app.py reads the version number the apps expect from here
 COPY package.json /app/package.json
 COPY --from=web /src/packages/frontend/apps/web/dist /app/web

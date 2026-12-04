@@ -19,6 +19,7 @@ import uuid
 from http.cookies import SimpleCookie
 from pathlib import Path
 
+import ai
 import socketio
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -60,10 +61,14 @@ Properties_Read Properties_Update Publish Read Restore TransferOwner Trash
 Unpublish Update Users_Manage Users_Read""".split()
 # Features this server does not provide are reported as not permitted.
 DENIED = {
-    "Workspace_Administrators_Manage", "Workspace_Copilot", "Workspace_Payment_Manage",
+    "Workspace_Administrators_Manage", "Workspace_Payment_Manage",
     "Workspace_TransferOwner", "Workspace_Users_Manage", "Doc_Publish",
     "Doc_TransferOwner", "Doc_Users_Manage",
 }
+
+
+if not ai.ENABLED:
+    DENIED.add("Workspace_Copilot")
 
 
 def permissions(prefix, names):
@@ -417,7 +422,7 @@ def server_config(_):
             "version": VERSION,
             "baseUrl": os.getenv("LITE_BASE_URL", ""),
             "name": "AFFiNE Lite",
-            "features": [],
+            "features": ["Copilot"] if ai.ENABLED else [],
             "type": "Selfhosted",
             "initialized": True,
             "calendarProviders": [],
@@ -532,7 +537,7 @@ async def graphql(request: Request):
     # A custom header forces a CORS preflight, which blocks cross-site posts.
     if "x-affine-version" not in request.headers:
         return error(400, "BAD_REQUEST", "Missing client header.")
-    upload = None
+    upload = form = None
     if request.headers.get("content-type", "").startswith("multipart/"):
         form = await request.form(max_part_size=BLOB_LIMIT)
         body = json.loads(form["operations"])
@@ -547,11 +552,20 @@ async def graphql(request: Request):
         return error(401, "AUTHENTICATION_REQUIRED", "Sign in first.")
     if name == "setBlob" and upload is not None:
         return await set_blob(body["variables"]["workspaceId"], upload)
+    variables = body.get("variables") or {}
+    if ai.ENABLED and (name == "createCopilotMessage" or name in ai.OPERATIONS):
+        try:
+            if name == "createCopilotMessage":
+                files = [v for _, v in form.multi_items() if hasattr(v, "read")] if form else []
+                return {"data": await ai.create_message(variables, files)}
+            return {"data": ai.OPERATIONS[name](variables)}
+        except ValueError as exc:
+            return {"errors": [{"message": str(exc)}]}
     handler = OPERATIONS.get(name)
     if not handler:
         log.warning("unhandled graphql operation: %s", name)
         return {"errors": [{"message": f"Not available on AFFiNE Lite: {name}"}]}
-    return {"data": handler(body.get("variables") or {})}
+    return {"data": handler(variables)}
 
 
 # ---------------------------------------------------------------- doc download
@@ -602,6 +616,24 @@ async def blob(request: Request, workspace_id: str, blob_key: str):
     # Sandboxed, so an uploaded HTML or SVG file cannot script this site.
     return FileResponse(blob_path(workspace_id, blob_key), media_type=row[0], headers={
         "content-security-policy": "sandbox", "x-content-type-options": "nosniff"})
+
+
+# ---------------------------------------------------------------- AI
+
+
+def read_blob(workspace_id, key):
+    row = db.execute("SELECT mime FROM blobs WHERE workspace_id=? AND key=?",
+                     (workspace_id, key)).fetchone()
+    return (row[0], blob_path(workspace_id, key).read_bytes()) if row else None
+
+
+def doc_state(space_type, space_id, doc_id):
+    row = load_row(space_type, space_id, doc_id)
+    return row[0] if row else None
+
+
+ai.init(db, doc_state, read_blob, signed_in)
+api.include_router(ai.router)
 
 
 # ---------------------------------------------------------------- web app
@@ -824,7 +856,7 @@ async def realtime_request(sid, data):
     quota = {
         "plan": "lite", "seatLimit": 1, "blobLimit": BLOB_LIMIT,
         "storageQuota": STORAGE_LIMIT, "usedStorageQuota": 0,
-        "historyPeriodSeconds": 0, "unlimitedCopilot": False,
+        "historyPeriodSeconds": 0, "unlimitedCopilot": ai.ENABLED,
     }
     if op == "user.quota-state.get":
         return {"data": {"state": quota}}
@@ -834,7 +866,7 @@ async def realtime_request(sid, data):
             "overcapacityMemberCount": 0, "readonly": False, "readonlyReasons": []}}}
     if op == "workspace.config.get":
         return {"data": {"config": {
-            "enableAi": False, "enableSharing": False,
+            "enableAi": ai.ENABLED, "enableSharing": False,
             "enableUrlPreview": False, "enableDocEmbedding": False}}}
     if op == "doc.share-state.get":
         return {"data": {"state": None}}

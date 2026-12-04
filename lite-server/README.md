@@ -66,6 +66,24 @@ passes WebSockets. To try it over plain HTTP on your own machine, add
 
 Data lives in `lite-server/data/` (change with `LITE_DATA`). Back up that folder.
 
+## AI
+
+Chat and writing actions (summarize, rewrite, fix grammar, translate and so on)
+go to OpenRouter and nowhere else. Set `OPENROUTER_API_KEY` and
+`OPENROUTER_MODEL` in `.env`, then run
+`sudo -u deploy docker compose up -d`. Change the model the same way. Leave
+either blank to turn AI off.
+
+AI shows in the browser and the desktop app. The official Android app does not
+show an AI button (upstream turns it on for iOS only), and the server cannot
+change that.
+
+Chat sends the model the text of the open note and of any notes you attach.
+Writing actions send the selected text. Chats are saved in the SQLite database.
+
+Not included: image generation, mind maps, slides, web search, searching across
+all notes, and attaching files to a chat (images work if the model reads them).
+
 ## Official apps
 
 In the desktop or Android app, add a self-hosted server with your https://
@@ -87,5 +105,6 @@ signs the apps out.
   code loads, edits and syncs in Chromium)
 - Offline edits followed by reconnect
 - Adding and viewing your own attachments, trash and delete
-- Server-side search, AI, version history, public sharing
+- AI with a real OpenRouter key (tested against a stand-in model)
+- Server-side search, version history, public sharing
 - Unused screens are still visible in the app

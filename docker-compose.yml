@@ -19,6 +19,10 @@ services:
       LITE_BASE_URL: ${LITE_BASE_URL:-}
       # Set to 0 only for testing over plain HTTP.
       LITE_SECURE_COOKIE: ${LITE_SECURE_COOKIE:-1}
+      # AI chat and writing actions. Off unless both are set.
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      # A model id from openrouter.ai/models
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
     volumes:
       # Database and attachments. The folder must be owned by user 10001.
       - ${DATA_PATH:-./data}:/data
