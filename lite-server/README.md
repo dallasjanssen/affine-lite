@@ -17,7 +17,7 @@ run Docker.
 
     sudo install -d -o deploy -g deploy /opt/stacks/affine-lite
     sudo -u deploy git clone --filter=blob:none --sparse --single-branch \
-      --branch canary https://github.com/dallasjanssen/AFFiNE.git /opt/stacks/affine-lite
+      --branch canary https://github.com/dallasjanssen/affine-lite.git /opt/stacks/affine-lite
     cd /opt/stacks/affine-lite
     sudo -u deploy git sparse-checkout set lite-server
     sudo -u deploy cp lite-server/.env.example .env
@@ -101,14 +101,13 @@ signs the apps out.
 - Note sync, including live edits between two browsers
 - Notes survive a server restart
 - Uploading the starter workspace's images
+- The Docker image and automatic deploy
 
 ## Not done or not tested
 
-- The Docker image and deploy (first built by the workflow, not tested here)
 - The official desktop and Android apps on a real device (the 0.27.4 phone web
   code loads, edits and syncs in Chromium)
 - Offline edits followed by reconnect
 - Adding and viewing your own attachments, trash and delete
-- AI with a real OpenRouter key (tested against a stand-in model)
 - Server-side search, version history, public sharing
 - Unused screens are still visible in the app
