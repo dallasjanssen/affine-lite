@@ -1,0 +1,16 @@
+.git
+**/node_modules
+**/dist
+**/*.map
+/target
+/.yarn/cache
+/.yarn/unplugged
+/.yarn/install-state.gz
+/test-results
+/playwright-report
+/coverage
+**/data/*.db*
+lite-server/data
+lite-server/.venv
+**/.env
+**/__pycache__

@@ -1,0 +1,5 @@
+fastapi==0.165.1
+uvicorn[standard]==0.55.0
+python-socketio==5.19.0
+pycrdt==0.14.13
+python-multipart==0.0.34
