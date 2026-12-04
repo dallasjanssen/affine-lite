@@ -12,17 +12,20 @@ import hmac
 import json
 import logging
 import os
+import re
 import secrets
 import sqlite3
 import time
 import uuid
 from http.cookies import SimpleCookie
 from pathlib import Path
+from urllib.parse import quote, urlencode
 
 import ai
+import httpx
 import socketio
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from pycrdt import Array, Doc, Map
 
 log = logging.getLogger("affine-lite")
@@ -763,11 +766,54 @@ ai.init(db, doc_state, read_blob, signed_in)
 api.include_router(ai.router)
 
 
+# ---------------------------------------------------------------- templates
+# AFFiNE's template files cannot be read by a page on another site, so this
+# server fetches them for the signed-in user. Only that one folder is allowed.
+
+TEMPLATE_SOURCE = "https://cdn.affine.pro/template-snapshots/"
+TEMPLATE_ROUTE = "/api/template-snapshots/"
+TEMPLATE_NAME = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*\.zip")
+
+
+@api.get(TEMPLATE_ROUTE + "{name}")
+async def template_snapshot(request: Request, name: str):
+    if not signed_in(request):
+        return error(401, "AUTHENTICATION_REQUIRED", "Sign in first.")
+    if not TEMPLATE_NAME.fullmatch(name):
+        return error(404, "NOT_FOUND", "Template not found.")
+    data = bytearray()
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            async with client.stream("GET", TEMPLATE_SOURCE + name) as reply:
+                if reply.status_code != 200:
+                    return error(404, "NOT_FOUND", "Template not found.")
+                async for chunk in reply.aiter_bytes():
+                    data += chunk
+                    if len(data) > BLOB_LIMIT:
+                        return error(413, "CONTENT_TOO_LARGE", "Template is too large.")
+    except httpx.HTTPError:
+        log.exception("could not fetch template")
+        return error(502, "BAD_GATEWAY", "Could not fetch the template.")
+    return Response(bytes(data), media_type="application/zip")
+
+
+def local_template_link(request: Request):
+    """The same import link, with the template file fetched through this server."""
+    url = request.query_params.get("snapshotUrl", "")
+    name = url.removeprefix(TEMPLATE_SOURCE)
+    if name == url or not TEMPLATE_NAME.fullmatch(name):
+        return None
+    query = dict(request.query_params) | {"snapshotUrl": TEMPLATE_ROUTE + name}
+    return "/template/import?" + urlencode(query, quote_via=quote)
+
+
 # ---------------------------------------------------------------- web app
 
 
 @api.get("/{path:path}")
-async def web(path: str):
+async def web(request: Request, path: str):
+    if path == "template/import" and (link := local_template_link(request)):
+        return RedirectResponse(link)
     if path.startswith("api/"):
         return error(404, "NOT_FOUND", "Not available on AFFiNE Lite.")
     root = WEB.resolve()

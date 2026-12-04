@@ -94,6 +94,14 @@ Not included: image generation, mind maps, slides, web search, and attaching fil
 A note can be shared read only with anyone who has its link. See
 [DIFFERENCES.md](DIFFERENCES.md#share-links).
 
+## Templates
+
+To use a template from https://affine.pro/templates, sign in, copy its
+"Use template" link, change `app.affine.pro` to your domain and open it. The
+server fetches the template file from AFFiNE's file host, because that host does
+not let your browser read it directly. Only that template folder can be fetched,
+and only when signed in.
+
 ## Official apps
 
 In the desktop or Android app, add a self-hosted server with your https://

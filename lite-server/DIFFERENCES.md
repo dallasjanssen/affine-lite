@@ -70,6 +70,13 @@ the link. Set it back to "No access" to turn it off.
 - The visitor page is AFFiNE's own, so it still shows its "Login or Sign Up" and
   AFFiNE Cloud prompts.
 
+## Templates
+
+Templates from affine.pro work in the browser after changing the link's domain
+to yours (see [README.md](README.md#templates)). This depends on AFFiNE keeping
+its template files where they are. Templates offered as Word or PDF downloads
+are not covered.
+
 ## How AI works here
 
 - Chat sends the model the open note, any notes you attach and the list of note
