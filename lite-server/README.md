@@ -89,6 +89,11 @@ Writing actions send the selected text. Chats are saved in the SQLite database.
 
 Not included: image generation, mind maps, slides, web search, and attaching files to a chat (images work if the model reads them).
 
+## Share links
+
+A note can be shared read only with anyone who has its link. See
+[DIFFERENCES.md](DIFFERENCES.md#share-links).
+
 ## Official apps
 
 In the desktop or Android app, add a self-hosted server with your https://
@@ -99,6 +104,7 @@ signs the apps out.
 
 - Password sign-in, creating a workspace, note sync between two browsers
 - Notes survive a server restart
+- Share links: signed-out reading, and turning a link off
 - The Docker image and automatic deploy
 - AI chat in the browser; writing actions against a stand-in model only
 

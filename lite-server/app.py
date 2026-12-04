@@ -23,7 +23,7 @@ import ai
 import socketio
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
-from pycrdt import Doc
+from pycrdt import Array, Doc, Map
 
 log = logging.getLogger("affine-lite")
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -62,7 +62,7 @@ Unpublish Update Users_Manage Users_Read""".split()
 # Features this server does not provide are reported as not permitted.
 DENIED = {
     "Workspace_Administrators_Manage", "Workspace_Payment_Manage",
-    "Workspace_TransferOwner", "Workspace_Users_Manage", "Doc_Publish",
+    "Workspace_TransferOwner", "Workspace_Users_Manage",
     "Doc_TransferOwner", "Doc_Users_Manage",
 }
 
@@ -100,6 +100,9 @@ db.executescript(
       workspace_id TEXT NOT NULL, key TEXT NOT NULL, mime TEXT NOT NULL,
       size INTEGER NOT NULL, created_at INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY(workspace_id, key));
+    CREATE TABLE IF NOT EXISTS published(
+      workspace_id TEXT NOT NULL, doc_id TEXT NOT NULL, mode TEXT NOT NULL,
+      PRIMARY KEY(workspace_id, doc_id));
     """
 )
 
@@ -139,6 +142,8 @@ def merge_update(space_type, space_id, doc_id, update: bytes):
            DO UPDATE SET state=excluded.state, updated_at=excluded.updated_at""",
         (space_type, space_id, doc_id, doc.get_update(), ts),
     )
+    if space_type == "workspace" and doc_id == space_id:
+        drop_unlisted_shares(space_id)
     return ts, row is None
 
 
@@ -516,7 +521,73 @@ def public_user(v):
     return {"publicUserById": {k: USER[k] for k in ("id", "name", "avatarUrl")} if me else None}
 
 
+# ---------------------------------------------------------------- share links
+# A published note can be read, never changed, by anyone who has its address.
+
+
+def listed_notes(workspace_id):
+    """Ids of the notes that are not in the trash. System docs are never listed."""
+    return {doc_id for doc_id, _ in ai.workspace_notes(workspace_id)}
+
+
+def public_mode(workspace_id, doc_id):
+    """"page" or "edgeless" if the note is shared right now, otherwise None."""
+    row = db.execute(
+        """SELECT p.mode FROM published p JOIN docs d
+             ON d.space_type='workspace' AND d.space_id=p.workspace_id AND d.doc_id=p.doc_id
+           WHERE p.workspace_id=? AND p.doc_id=? AND d.trashed_at IS NULL""",
+        (workspace_id, doc_id)).fetchone()
+    return row[0] if row and doc_id in listed_notes(workspace_id) else None
+
+
+def unshare(workspace_id, doc_id):
+    db.execute("DELETE FROM published WHERE workspace_id=? AND doc_id=?",
+               (workspace_id, doc_id))
+
+
+def drop_unlisted_shares(workspace_id):
+    """Trashing a note ends its link, so restoring it does not publish it again."""
+    shared = db.execute("SELECT doc_id FROM published WHERE workspace_id=?",
+                        (workspace_id,)).fetchall()
+    if shared:
+        listed = listed_notes(workspace_id)
+        for (doc_id,) in shared:
+            if doc_id not in listed:
+                unshare(workspace_id, doc_id)
+
+
+def publish_page(v):
+    workspace_id, doc_id = v["workspaceId"], v["pageId"]
+    if doc_id not in listed_notes(workspace_id) or not load_row("workspace", workspace_id, doc_id):
+        raise ValueError("Note not found.")
+    mode = "Edgeless" if str(v.get("mode")).lower() == "edgeless" else "Page"
+    db.execute("INSERT OR REPLACE INTO published VALUES(?,?,?)",
+               (workspace_id, doc_id, mode.lower()))
+    return {"publishDoc": {"id": doc_id, "mode": mode}}
+
+
+def revoke_page(v):
+    unshare(v["workspaceId"], v["pageId"])
+    return {"revokePublicDoc": {"id": v["pageId"], "mode": "Page", "public": False}}
+
+
+def public_pages(v):
+    rows = db.execute("SELECT doc_id, mode FROM published WHERE workspace_id=?",
+                      (v["workspaceId"],)).fetchall()
+    return {"workspace": {"publicDocs": [
+        {"id": doc_id, "mode": mode.title()} for doc_id, mode in rows]}}
+
+
+def share_state(workspace_id, doc_id):
+    mode = public_mode(workspace_id, doc_id)
+    return {"public": mode is not None, "mode": (mode or "page").title(),
+            "defaultRole": "Manager"}
+
+
 OPERATIONS = {
+    "publishPage": publish_page,
+    "revokePublicPage": revoke_page,
+    "getWorkspacePublicPages": public_pages,
     "getPublicUserById": public_user,
     "workspaceBlobQuota": blob_quota,
     "createBlobUpload": create_blob_upload,
@@ -565,7 +636,57 @@ async def graphql(request: Request):
     if not handler:
         log.warning("unhandled graphql operation: %s", name)
         return {"errors": [{"message": f"Not available on AFFiNE Lite: {name}"}]}
-    return {"data": handler(variables)}
+    try:
+        return {"data": handler(variables)}
+    except ValueError as exc:
+        return {"errors": [{"message": str(exc)}]}
+
+
+def not_shared():
+    return error(404, "DOC_NOT_FOUND", "This note is not shared.")
+
+
+def public_root(workspace_id, doc_id):
+    """A stand-in for the workspace index that names only the shared note.
+
+    The real one lists the title of every note.
+    """
+    source = Doc()
+    source.apply_update(load_row("workspace", workspace_id, workspace_id)[0])
+    meta = source.get("meta", type=Map)
+    page = next(p for p in meta["pages"] if p.get("id") == doc_id)
+    out = Doc()
+    target = out.get("meta", type=Map)
+    target["name"] = str(meta.get("name") or "")
+    target["pages"] = Array([Map({
+        "id": doc_id, "title": str(page.get("title") or ""),
+        "createDate": page.get("createDate") or 0, "tags": Array()})])
+    return out.get_update()
+
+
+def shared_files(workspace_id, doc_id):
+    """Keys of the files placed in a shared note."""
+    doc = Doc()
+    doc.apply_update(load_row("workspace", workspace_id, doc_id)[0])
+    blocks = doc.get("blocks", type=Map)
+    return {blocks[b].get("prop:sourceId") for b in list(blocks.keys())} - {None}
+
+
+@api.get("/api/workspaces/{workspace_id}/public-docs/{doc_id}/root-doc")
+async def public_root_doc(workspace_id: str, doc_id: str):
+    if not public_mode(workspace_id, doc_id):
+        return not_shared()
+    return Response(public_root(workspace_id, doc_id), media_type="application/octet-stream")
+
+
+@api.api_route("/api/workspaces/{workspace_id}/public-docs/{doc_id}", methods=["GET", "HEAD"])
+async def public_doc(workspace_id: str, doc_id: str):
+    mode = public_mode(workspace_id, doc_id)
+    if not mode:
+        return not_shared()
+    return Response(load_row("workspace", workspace_id, doc_id)[0],
+                    media_type="application/octet-stream",
+                    headers={"publish-mode": mode, "cache-control": "no-store"})
 
 
 # ---------------------------------------------------------------- doc download
@@ -592,9 +713,13 @@ def manifest(workspace_id, doc_id):
 
 @api.get("/api/workspaces/{workspace_id}/blob-manifest/v1")
 async def blob_manifest(request: Request, workspace_id: str, docId: str):
-    if not signed_in(request):
+    if signed_in(request):
+        return {"version": 1, "entries": manifest(workspace_id, docId)}
+    if not public_mode(workspace_id, docId):
         return error(401, "AUTHENTICATION_REQUIRED", "Sign in first.")
-    return {"version": 1, "entries": manifest(workspace_id, docId)}
+    keys = shared_files(workspace_id, docId)
+    return {"version": 1,
+            "entries": [e for e in manifest(workspace_id, docId) if e["key"] in keys]}
 
 
 @api.get("/api/workspaces/{workspace_id}/readable-blob-manifest/v1")
@@ -606,8 +731,10 @@ async def readable_blob_manifest(request: Request, workspace_id: str):
 
 @api.get("/api/workspaces/{workspace_id}/blobs/v1/{blob_key}")
 @api.get("/api/workspaces/{workspace_id}/blobs/{blob_key}")
-async def blob(request: Request, workspace_id: str, blob_key: str):
-    if not signed_in(request):
+async def blob(request: Request, workspace_id: str, blob_key: str, docId: str = ""):
+    # Without signing in, only files placed in a shared note can be read.
+    if not signed_in(request) and not (
+            public_mode(workspace_id, docId) and blob_key in shared_files(workspace_id, docId)):
         return error(401, "AUTHENTICATION_REQUIRED", "Sign in first.")
     row = db.execute("SELECT mime FROM blobs WHERE workspace_id=? AND key=?",
                      (workspace_id, blob_key)).fetchone()
@@ -792,6 +919,8 @@ async def load_workspace_state(sid, data):
 
 
 def delete_row(data, doc_id):
+    if data["spaceType"] == "workspace":
+        unshare(data["spaceId"], doc_id)
     db.execute("DELETE FROM docs WHERE space_type=? AND space_id=? AND doc_id=?",
                (data["spaceType"], data["spaceId"], doc_id))
 
@@ -810,6 +939,8 @@ async def doc_lifecycle(sid, data):
         delete_row(data, doc_id)
         deleted = [doc_id]
     else:
+        if data["lifecycle"] == "trash" and data["spaceType"] == "workspace":
+            unshare(data["spaceId"], doc_id)
         db.execute(
             "UPDATE docs SET trashed_at=? WHERE space_type=? AND space_id=? AND doc_id=?",
             (ts if data["lifecycle"] == "trash" else None,
@@ -866,10 +997,11 @@ async def realtime_request(sid, data):
             "overcapacityMemberCount": 0, "readonly": False, "readonlyReasons": []}}}
     if op == "workspace.config.get":
         return {"data": {"config": {
-            "enableAi": ai.ENABLED, "enableSharing": False,
+            "enableAi": ai.ENABLED, "enableSharing": True,
             "enableUrlPreview": False, "enableDocEmbedding": False}}}
     if op == "doc.share-state.get":
-        return {"data": {"state": None}}
+        asked = data.get("input") or {}
+        return {"data": {"state": share_state(asked.get("workspaceId"), asked.get("docId"))}}
     if op == "doc.grants.get":
         return {"data": {"totalCount": 0, "edges": [],
                          "pageInfo": {"hasNextPage": False, "endCursor": None}}}

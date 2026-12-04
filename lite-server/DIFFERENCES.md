@@ -26,7 +26,7 @@ do nothing.
 **People and sharing**
 
 - More than one user, invites and members
-- Public pages, share links and publishing
+- Sharing with particular people, and link permissions other than read only
 - Comments and notifications
 
 **Account and admin**
@@ -53,6 +53,22 @@ do nothing.
 - Attaching files to a chat (images work only if your model reads them)
 - Your own keys set in the app, and picking a model in the app
 - Usage limits or spending caps (set those in OpenRouter)
+
+## Share links
+
+Open a note, choose Share, and set "Anyone with the link" to "Read only". Copy
+the link. Set it back to "No access" to turn it off.
+
+- Anyone who has the address can read the note, with no password. It does not
+  expire. Later edits show when the page is reloaded.
+- Visitors get that note and the files placed in it. Other notes, including ones
+  it links to or embeds, are not sent. Neither is the list of note titles.
+- Attachments kept only in a database (table) cell, and database columns stored
+  outside the note, may not show.
+- Moving a note to the trash turns its link off. Restoring it does not turn the
+  link on again.
+- The visitor page is AFFiNE's own, so it still shows its "Login or Sign Up" and
+  AFFiNE Cloud prompts.
 
 ## How AI works here
 
