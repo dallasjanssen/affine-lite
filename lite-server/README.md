@@ -83,8 +83,8 @@ signs the apps out.
 ## Not done or not tested
 
 - The Docker image and deploy (first built by the workflow, not tested here)
-- The official desktop and Android apps (server side is in place, not yet tried
-  with the real apps)
+- The official desktop and Android apps on a real device (the 0.27.4 phone web
+  code loads, edits and syncs in Chromium)
 - Offline edits followed by reconnect
 - Adding and viewing your own attachments, trash and delete
 - Server-side search, AI, version history, public sharing

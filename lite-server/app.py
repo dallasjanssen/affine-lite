@@ -684,6 +684,29 @@ async def leave_batch(sid, data):
         await sio.leave_room(sid, room(data))
 
 
+# Released apps (0.27.4) join one room at a time with these older messages.
+@sio.on("space:join")
+async def join(sid, data):
+    await sio.enter_room(sid, room(data))
+    return {"data": {"clientId": sid, "success": True}}
+
+
+@sio.on("space:leave")
+async def leave(sid, data):
+    await sio.leave_room(sid, room(data))
+
+
+@sio.on("space:join-awareness")
+async def join_awareness(sid, data):
+    await sio.enter_room(sid, room(data, data["docId"]))
+    return {"data": {"clientId": sid, "success": True}}
+
+
+@sio.on("space:leave-awareness")
+async def leave_awareness(sid, data):
+    await sio.leave_room(sid, room(data, data["docId"]))
+
+
 @sio.on("space:load-doc")
 async def load_doc(sid, data):
     row = load_row(*key(data))
@@ -835,6 +858,13 @@ async def realtime_unsubscribe(sid, data):
 @sio.on("telemetry:batch")
 async def telemetry(sid, data):
     return {"data": {"ok": True, "accepted": 0, "dropped": 0}}
+
+
+@sio.on("*")
+async def unknown_event(event, sid, *args):
+    # Answer, so a newer or older app fails loudly instead of waiting forever.
+    log.warning("unhandled sync message: %s", event)
+    return socket_error("NOT_AVAILABLE", f"Not available on AFFiNE Lite: {event}")
 
 
 app = socketio.ASGIApp(sio, other_asgi_app=api)
