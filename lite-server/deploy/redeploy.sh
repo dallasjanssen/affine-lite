@@ -3,6 +3,8 @@
 # the deploy key forces this script, so the key can run nothing else.
 # The workflow sends `affine-lite <sha>`; this deploys the image built from
 # that commit, as long as the commit is on canary. Nothing is built here.
+# The image is private: the workflow passes a short-lived registry token on
+# stdin. It is only kept in a temporary folder that is removed on exit.
 set -eu
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -18,6 +20,11 @@ case "$SHA" in
   *[!0-9a-f]*) SHA="" ;;
 esac
 [ "${#SHA}" -eq 40 ] || SHA=""
+
+TOKEN=""
+if [ ! -t 0 ]; then
+  TOKEN="$(head -c 4096)"
+fi
 
 echo "==> git fetch"
 git fetch --quiet origin canary
@@ -46,7 +53,17 @@ if ! git merge --ff-only --quiet "$TARGET" 2>/dev/null; then
 fi
 
 echo "==> pull and start $IMAGE:$IMAGE_TAG"
+if [ -n "$TOKEN" ]; then
+  DOCKER_CONFIG="$(mktemp -d)"
+  export DOCKER_CONFIG
+  trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+  printf '%s' "$TOKEN" | docker login ghcr.io -u dallasjanssen --password-stdin
+fi
 docker compose pull
+# So that a later `docker compose up` (or Dockge) finds the image locally.
+if [ "$IMAGE_TAG" != latest ]; then
+  docker tag "$IMAGE:$IMAGE_TAG" "$IMAGE:latest"
+fi
 docker compose up -d --wait
 
 echo "==> removing older images of this app"

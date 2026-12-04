@@ -79,9 +79,14 @@ jobs:
     if: github.ref == 'refs/heads/canary' && vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # The image is private. This run's own token, which expires when the job
+    # ends, is sent to the server so nothing has to be stored there.
+    permissions:
+      packages: read
     steps:
       - name: Deploy over SSH
         env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SSH_KEY: ${{ secrets.DROPLET_SSH_KEY }}
           HOST: ${{ secrets.DROPLET_HOST }}
           HOST_KEY: ${{ secrets.DROPLET_HOST_KEY }}
@@ -99,7 +104,7 @@ jobs:
           printf '%s %s\n' "$HOST" "$key" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
 
-          ssh -i ~/.ssh/deploy_key \
+          printf '%s' "$REGISTRY_TOKEN" | ssh -i ~/.ssh/deploy_key \
               -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
               -o ServerAliveInterval=30 \

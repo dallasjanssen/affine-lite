@@ -36,9 +36,10 @@ In the GitHub repository settings, add the secrets `DROPLET_HOST`,
 (contents of `/etc/ssh/ssh_host_ed25519_key.pub`), then delete both key files.
 Add the variable `DEPLOY_ENABLED` = `true`.
 
-The server must be able to pull the image: either make the `affine-lite`
-package public, or run `docker login ghcr.io` as `deploy` with a token that has
-`read:packages`.
+The image stays private. GitHub's registry does not accept SSH deploy keys, so
+each deploy sends its own short-lived token over the deploy key connection. No
+registry token is stored on the server. This also means the first start, and
+every update, comes from running the workflow.
 
 Add `deploy/caddy-snippet.caddy` to the Caddyfile with your domain.
 
