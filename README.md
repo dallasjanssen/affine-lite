@@ -8,8 +8,8 @@ process, one SQLite file and attachments on disk. No Postgres or Redis.
 - AI chat and writing actions through OpenRouter (not shown in the Android app)
 - A push to `canary` builds the Docker image and deploys it
 
-Setup, deploy steps and what is not supported are in
-[lite-server/README.md](lite-server/README.md).
+- [Setup and deploy](lite-server/README.md)
+- [What changed, what is removed and known issues](lite-server/DIFFERENCES.md)
 
 AFFiNE is made by the toeverything team. Its code in this repository stays under
 the terms in [LICENSE](LICENSE).

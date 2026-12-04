@@ -43,7 +43,8 @@ every update, comes from running the workflow.
 
 Add `deploy/caddy-snippet.caddy` to the Caddyfile with your domain.
 
-Data lives in `/opt/stacks/affine-lite/data`. Back up that folder.
+Data lives in `/opt/stacks/affine-lite/data`. See
+[DIFFERENCES.md](DIFFERENCES.md#known-issues-and-risks) for how to back it up.
 
 ## Run without Docker
 
@@ -64,7 +65,7 @@ Use one process only (no `--workers`). Put it behind an HTTPS reverse proxy that
 passes WebSockets. To try it over plain HTTP on your own machine, add
 `LITE_SECURE_COOKIE=0`.
 
-Data lives in `lite-server/data/` (change with `LITE_DATA`). Back up that folder.
+Data lives in `lite-server/data/` (change with `LITE_DATA`). Back up that folder with the server stopped.
 
 ## AI
 
@@ -94,20 +95,15 @@ In the desktop or Android app, add a self-hosted server with your https://
 address and sign in with the same email and password. Changing the password
 signs the apps out.
 
-## Works now (tested in Chromium)
+## Tested
 
-- Password sign-in
-- Create a workspace
-- Note sync, including live edits between two browsers
+- Password sign-in, creating a workspace, note sync between two browsers
 - Notes survive a server restart
-- Uploading the starter workspace's images
 - The Docker image and automatic deploy
+- AI chat in the browser; writing actions against a stand-in model only
 
-## Not done or not tested
+## Differences from AFFiNE
 
-- The official desktop and Android apps on a real device (the 0.27.4 phone web
-  code loads, edits and syncs in Chromium)
-- Offline edits followed by reconnect
-- Adding and viewing your own attachments, trash and delete
-- Server-side search, version history, public sharing
-- Unused screens are still visible in the app
+Removed features, known issues and risks are listed in
+[DIFFERENCES.md](DIFFERENCES.md). Read its backup steps: copying the data folder
+while the server runs is not safe.
