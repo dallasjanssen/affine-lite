@@ -3,16 +3,46 @@
 A single-user server for the AFFiNE apps. One Python process, one SQLite file,
 attachments on disk. No Postgres or Redis.
 
-## Run with Docker
+## Deploy
 
-    cd lite-server
-    cp .env.example .env      # then edit it
-    docker compose up -d --build
+A push to `canary` builds the image in GitHub Actions, checks that it starts,
+pushes it to `ghcr.io/dallasjanssen/affine-lite`, then (once the repository
+variable `DEPLOY_ENABLED` is `true`) signs in to the server over SSH and runs
+`deploy/redeploy.sh`. The server only pulls; it never builds.
 
-It listens on `127.0.0.1:3010`. Put an HTTPS reverse proxy that passes WebSockets
-in front of it. Data lives in the `affine-lite_affine-lite-data` volume. Back up
-that volume. The first build compiles the whole web app, so it is slow and
-needs far more memory than running it does.
+### Server setup, once
+
+Needs Docker, Caddy on the `caddy_proxy` network, and a `deploy` user that can
+run Docker.
+
+    sudo install -d -o deploy -g deploy /opt/stacks/affine-lite
+    sudo -u deploy git clone --filter=blob:none --sparse --single-branch \
+      --branch canary https://github.com/dallasjanssen/AFFiNE.git /opt/stacks/affine-lite
+    cd /opt/stacks/affine-lite
+    sudo -u deploy git sparse-checkout set lite-server
+    sudo -u deploy cp lite-server/.env.example .env
+    sudo chmod 600 .env
+    sudo nano .env
+    sudo install -d -o 10001 -g 10001 data
+
+Make a new SSH key for this app, and allow it to run only the deploy:
+
+    ssh-keygen -t ed25519 -N '' -C affine-lite-deploy -f ~/affine_deploy
+    echo "command=\"/opt/stacks/affine-lite/lite-server/deploy/redeploy.sh\",no-pty,no-port-forwarding $(cat ~/affine_deploy.pub)" \
+      | sudo tee -a ~deploy/.ssh/authorized_keys
+
+In the GitHub repository settings, add the secrets `DROPLET_HOST`,
+`DROPLET_SSH_KEY` (contents of `~/affine_deploy`) and `DROPLET_HOST_KEY`
+(contents of `/etc/ssh/ssh_host_ed25519_key.pub`), then delete both key files.
+Add the variable `DEPLOY_ENABLED` = `true`.
+
+The server must be able to pull the image: either make the `affine-lite`
+package public, or run `docker login ghcr.io` as `deploy` with a token that has
+`read:packages`.
+
+Add `deploy/caddy-snippet.caddy` to the Caddyfile with your domain.
+
+Data lives in `/opt/stacks/affine-lite/data`. Back up that folder.
 
 ## Run without Docker
 
@@ -45,7 +75,7 @@ Data lives in `lite-server/data/` (change with `LITE_DATA`). Back up that folder
 
 ## Not done or not tested
 
-- The Docker image itself (build steps tested outside Docker; image never built)
+- The Docker image and deploy (first built by the workflow, not tested here)
 - Android app (not built or tested)
 - Offline edits followed by reconnect
 - Adding and viewing your own attachments, trash and delete

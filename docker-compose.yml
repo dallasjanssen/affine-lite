@@ -1,0 +1,28 @@
+# Same pattern as Gear Locker and Hypno Limits: no host port. Caddy on the
+# caddy_proxy network reaches this container at affine-lite:3010.
+# See lite-server/deploy/caddy-snippet.caddy.
+# The image is built by .github/workflows/deploy.yml, never on the server.
+
+name: affine-lite
+
+services:
+  affine-lite:
+    image: ghcr.io/dallasjanssen/affine-lite:${IMAGE_TAG:-latest}
+    container_name: affine-lite
+    restart: unless-stopped
+    networks:
+      - caddy_proxy
+    environment:
+      LITE_EMAIL: ${LITE_EMAIL:?set LITE_EMAIL in .env}
+      LITE_PASSWORD: ${LITE_PASSWORD:?set LITE_PASSWORD in .env}
+      # The address you open it at, like https://notes.example.com
+      LITE_BASE_URL: ${LITE_BASE_URL:-}
+      # Set to 0 only for testing over plain HTTP.
+      LITE_SECURE_COOKIE: ${LITE_SECURE_COOKIE:-1}
+    volumes:
+      # Database and attachments. The folder must be owned by user 10001.
+      - ${DATA_PATH:-./data}:/data
+
+networks:
+  caddy_proxy:
+    external: true

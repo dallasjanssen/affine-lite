@@ -14,3 +14,4 @@ lite-server/data
 lite-server/.venv
 **/.env
 **/__pycache__
+/data

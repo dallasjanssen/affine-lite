@@ -1,0 +1,7 @@
+# Add to the Caddyfile, change the domain, then reload Caddy.
+# Point the domain at the server first.
+
+notes.example.com {
+	encode gzip
+	reverse_proxy affine-lite:3010
+}

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Build from the repo root; compose.yml here already does that.
+# Build from the repo root: docker build -f lite-server/Dockerfile .
 
 FROM node:22-bookworm-slim AS web
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
