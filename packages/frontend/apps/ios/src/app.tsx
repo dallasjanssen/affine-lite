@@ -425,6 +425,8 @@ const getCurrentServerForNative = () => {
     workspaceRef.dispose();
   }
 };
+(window as any).hasMobileVisualLayer = () =>
+  frameworkProvider.get(MobileBackCoordinator).hasVisualLayer$.value;
 (window as any).getCurrentUserIdentifier = async () => {
   const { authService } = getCurrentNativeSignInContext();
   return await getCurrentNativeUserIdentifier(authService);
