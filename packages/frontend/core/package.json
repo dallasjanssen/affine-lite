@@ -57,7 +57,7 @@
     "cmdk": "^1.0.4",
     "core-js": "^3.39.0",
     "dayjs": "^1.11.13",
-    "dompurify": "^3.4.11",
+    "dompurify": "^3.5.0",
     "eventemitter2": "^6.4.9",
     "file-type": "^21.0.0",
     "filesize": "^10.1.6",
