@@ -461,7 +461,7 @@ def doc_permissions(_):
 
 
 BLOB_LIMIT = 100 * 1024 * 1024
-STORAGE_LIMIT = 10 * 1024**3
+STORAGE_LIMIT = 100 * 1024**3
 
 
 def blob_quota(_):
