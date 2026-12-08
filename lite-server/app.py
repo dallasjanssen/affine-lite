@@ -109,6 +109,14 @@ db.executescript(
     """
 )
 
+# Older databases lack the columns the device list needs.
+for _col, _type in (("platform", "TEXT"), ("device_name", "TEXT"), ("app_version", "TEXT"),
+                    ("created_at", "INTEGER"), ("last_seen", "INTEGER")):
+    try:
+        db.execute(f"ALTER TABLE app_sessions ADD COLUMN {_col} {_type}")
+    except sqlite3.OperationalError:
+        pass  # already there
+
 _last_ts = 0
 
 
@@ -347,10 +355,16 @@ async def exchange(request: Request):
                (installation, now))
     session_id, refresh_token = str(uuid.uuid4()), secrets.token_hex(32)
     refresh_expires, absolute = now + REFRESH_SECONDS, now + ABSOLUTE_SECONDS
+    platform = str(body.get("platform", ""))
+    platform = platform if platform in ("ios", "android", "electron") else "electron"
     db.execute(
-        "INSERT INTO app_sessions VALUES(?,?,?,?,?,NULL,NULL,?,?)",
+        """INSERT INTO app_sessions(id, installation, access_hash, access_expires,
+           refresh_hash, refresh_expires, absolute_expires, platform, device_name,
+           app_version, created_at, last_seen) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
         (session_id, installation, app_hash(derive(refresh_token, "access")),
-         now + ACCESS_SECONDS, app_hash(refresh_token), refresh_expires, absolute))
+         now + ACCESS_SECONDS, app_hash(refresh_token), refresh_expires, absolute,
+         platform, str(body.get("deviceName") or "")[:100] or None,
+         str(body.get("appVersion") or "")[:50] or None, now, now))
     return token_response(session_id, refresh_token, refresh_expires, absolute)
 
 
@@ -380,9 +394,9 @@ async def refresh(request: Request):
     expires = min(now + REFRESH_SECONDS, absolute)
     db.execute(
         """UPDATE app_sessions SET access_hash=?, access_expires=?, refresh_hash=?,
-           previous_hash=?, attempt=?, refresh_expires=? WHERE id=?""",
+           previous_hash=?, attempt=?, refresh_expires=?, last_seen=? WHERE id=?""",
         (app_hash(derive(new, "access")), now + ACCESS_SECONDS, app_hash(new),
-         old_hash, attempt, expires, session_id))
+         old_hash, attempt, expires, now, session_id))
     return token_response(session_id, new, expires, absolute)
 
 
@@ -391,6 +405,42 @@ async def revoke(request: Request):
     old_hash = app_hash(str((await request.json()).get("refreshToken", "")))
     db.execute("DELETE FROM app_sessions WHERE refresh_hash=? OR previous_hash=?",
                (old_hash, old_hash))
+    return {}
+
+
+@api.get("/api/auth/sessions")
+async def device_sessions(request: Request):
+    if not signed_in(request):
+        return error(401, "AUTHENTICATION_REQUIRED", "Sign in first.")
+    token = bearer(request)
+    mine = app_hash(token) if token else None
+    rows = db.execute(
+        """SELECT id, installation, platform, device_name, app_version, created_at,
+                  last_seen, refresh_expires, absolute_expires, access_hash
+           FROM app_sessions WHERE refresh_expires>? ORDER BY last_seen DESC""",
+        (int(time.time()),)).fetchall()
+    return [{
+        "id": r[0], "installationId": r[1], "platform": r[2] or "electron",
+        "deviceName": r[3], "appVersion": r[4],
+        "createdAt": iso((r[5] or 0) * 1000), "lastSeenAt": iso((r[6] or 0) * 1000),
+        "idleExpiresAt": iso(r[7] * 1000), "absoluteExpiresAt": iso(r[8] * 1000),
+        "current": mine is not None and r[9] == mine,
+    } for r in rows]
+
+
+@api.post("/api/auth/sessions/revoke-all")
+async def revoke_all_devices(request: Request):
+    if not signed_in(request):
+        return error(401, "AUTHENTICATION_REQUIRED", "Sign in first.")
+    db.execute("DELETE FROM app_sessions")
+    return {}
+
+
+@api.delete("/api/auth/sessions/{session_id}")
+async def revoke_device(request: Request, session_id: str):
+    if not signed_in(request):
+        return error(401, "AUTHENTICATION_REQUIRED", "Sign in first.")
+    db.execute("DELETE FROM app_sessions WHERE id=?", (session_id,))
     return {}
 
 
@@ -462,6 +512,12 @@ def doc_permissions(_):
 
 BLOB_LIMIT = 100 * 1024 * 1024
 STORAGE_LIMIT = 100 * 1024**3
+
+
+def used_storage():
+    blobs = db.execute("SELECT COALESCE(SUM(size),0) FROM blobs WHERE deleted=0").fetchone()[0]
+    docs = db.execute("SELECT COALESCE(SUM(LENGTH(state)),0) FROM docs").fetchone()[0]
+    return blobs + docs
 
 
 def blob_quota(_):
@@ -1032,7 +1088,7 @@ async def realtime_request(sid, data):
         return {"data": {"count": 0}}
     quota = {
         "plan": "lite", "seatLimit": 1, "blobLimit": BLOB_LIMIT,
-        "storageQuota": STORAGE_LIMIT, "usedStorageQuota": 0,
+        "storageQuota": STORAGE_LIMIT, "usedStorageQuota": used_storage(),
         "historyPeriodSeconds": 0, "unlimitedCopilot": ai.ENABLED,
     }
     if op == "user.quota-state.get":

@@ -32,7 +32,7 @@ do nothing.
 **Account and admin**
 
 - Sign up, email links, Google or GitHub sign-in, passkeys, password reset
-- Changing your name or avatar, the list of signed-in devices
+- Changing your name or avatar
 - Admin panel, plans, payments and quotas
 - Deleting a workspace
 
