@@ -205,6 +205,12 @@ REFRESH_SECONDS = 90 * 24 * 3600
 ABSOLUTE_SECONDS = 365 * 24 * 3600
 exchange_codes = {}  # one-time code -> expiry
 
+# Logins made before the device list existed have no details. Estimate when they
+# were created and last used from their expiry times.
+db.execute("""UPDATE app_sessions SET created_at=absolute_expires-?,
+              last_seen=refresh_expires-? WHERE created_at IS NULL""",
+           (ABSOLUTE_SECONDS, REFRESH_SECONDS))
+
 
 def app_hash(token):
     # Keyed with the password, so changing it signs every app out.
@@ -421,7 +427,7 @@ async def device_sessions(request: Request):
         (int(time.time()),)).fetchall()
     return [{
         "id": r[0], "installationId": r[1], "platform": r[2] or "electron",
-        "deviceName": r[3], "appVersion": r[4],
+        "deviceName": r[3] or "Unknown device", "appVersion": r[4],
         "createdAt": iso((r[5] or 0) * 1000), "lastSeenAt": iso((r[6] or 0) * 1000),
         "idleExpiresAt": iso(r[7] * 1000), "absoluteExpiresAt": iso(r[8] * 1000),
         "current": mine is not None and r[9] == mine,
