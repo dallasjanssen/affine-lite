@@ -391,10 +391,12 @@ mod tests {
     );
     for table in ["embedding_projections", "embedding_indexes"] {
       let mut blocker = pool.begin().await.unwrap();
-      sqlx::query(&format!("LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE"))
-        .execute(&mut *blocker)
-        .await
-        .unwrap();
+      sqlx::query(sqlx::AssertSqlSafe(format!(
+        "LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE"
+      )))
+      .execute(&mut *blocker)
+      .await
+      .unwrap();
       let result = tokio::time::timeout(std::time::Duration::from_secs(8), async {
         if table == "embedding_projections" {
           claim_projection(&pool, "blocked-worker").await.map(|_| ())
@@ -975,11 +977,13 @@ mod tests {
       } else {
         ("workspace_id", workspace_id.clone())
       };
-      let count: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM {table} WHERE {column}=$1"))
-        .bind(value)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+      let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) FROM {table} WHERE {column}=$1"
+      )))
+      .bind(value)
+      .fetch_one(&pool)
+      .await
+      .unwrap();
       assert_eq!(count, 0, "workspace cleanup left rows in {table}");
     }
     let unavailable = [crate::runtime::types::DocumentEmbeddingProjectionInput {

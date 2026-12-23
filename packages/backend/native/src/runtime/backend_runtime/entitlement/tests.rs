@@ -338,10 +338,10 @@ async fn license_upgrade_recovers_installed_files_and_online_renewals_before_wor
   .execute(&db)
   .await
   .unwrap();
-  sqlx::query(&format!(
+  sqlx::query(sqlx::AssertSqlSafe(format!(
     "CREATE TRIGGER test_offline_admission_failure BEFORE INSERT ON entitlements FOR EACH ROW WHEN \
      (NEW.target_id='{workspace}') EXECUTE FUNCTION test_offline_admission_failure()"
-  ))
+  )))
   .execute(&db)
   .await
   .unwrap();
@@ -550,11 +550,11 @@ async fn license_install_revoke_rollback_and_stale_fences() {
   .execute(&pool)
   .await
   .unwrap();
-  sqlx::query(&format!(
+  sqlx::query(sqlx::AssertSqlSafe(format!(
     "CREATE TRIGGER rfc11_fail_onetime_refresh BEFORE UPDATE ON installed_licenses FOR EACH ROW WHEN \
      (OLD.workspace_id='{}') EXECUTE FUNCTION rfc11_fail_onetime_refresh()",
     one_time_workspace
-  ))
+  )))
   .execute(&pool)
   .await
   .unwrap();

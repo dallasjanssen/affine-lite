@@ -5,7 +5,7 @@ use affine_schema::{
   import_validation::{V2_IMPORT_SCHEMA_RULES, validate_import_schema, validate_required_schema},
 };
 use sqlx::{
-  Pool, Row,
+  AssertSqlSafe, Pool, Row, SqlSafeStr,
   migrate::{MigrateDatabase, Migration, Migrator},
   sqlite::{Sqlite, SqliteConnectOptions, SqlitePoolOptions},
 };
@@ -133,12 +133,12 @@ impl SqliteDocStorage {
     // sqlx computes the checksum as SHA-384 of the raw SQL bytes. The legacy
     // variant had an extra trailing space at the end of the SQL string (after
     // the final newline).
-    let legacy_sql = format!("{} ", migration.sql);
+    let legacy_sql = format!("{} ", migration.sql.as_str());
     let legacy_migration = Migration::new(
       migration.version,
       migration.description.clone(),
       migration.migration_type,
-      std::borrow::Cow::Owned(legacy_sql),
+      AssertSqlSafe(legacy_sql).into_sql_str(),
       migration.no_tx,
     );
 
@@ -260,12 +260,12 @@ mod tests {
     assert_eq!(mig3.version, 3);
     assert_eq!(mig3.description.as_ref(), "add_idx_snapshots");
 
-    let legacy_sql = format!("{} ", mig3.sql);
+    let legacy_sql = format!("{} ", mig3.sql.as_str());
     migrations[2] = Migration::new(
       mig3.version,
       mig3.description.clone(),
       mig3.migration_type,
-      Cow::Owned(legacy_sql),
+      AssertSqlSafe(legacy_sql).into_sql_str(),
       mig3.no_tx,
     );
 

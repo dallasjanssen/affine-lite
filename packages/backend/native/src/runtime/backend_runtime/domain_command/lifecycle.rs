@@ -231,21 +231,23 @@ async fn delete_doc_rows(
     ("snapshots", "guid"),
     ("workspace_pages", "page_id"),
   ] {
-    sqlx::query(&format!("DELETE FROM {table} WHERE workspace_id=$1 AND {column}=$2"))
-      .bind(workspace_id)
-      .bind(doc_id)
-      .execute(&mut **transaction)
-      .await
-      .map_err(|error| RuntimeError::database(format!("delete document {table}"), error))?;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+      "DELETE FROM {table} WHERE workspace_id=$1 AND {column}=$2"
+    )))
+    .bind(workspace_id)
+    .bind(doc_id)
+    .execute(&mut **transaction)
+    .await
+    .map_err(|error| RuntimeError::database(format!("delete document {table}"), error))?;
   }
   for (table, column) in [
     ("workspace_member_last_access", "last_doc_id"),
     ("ai_sessions_metadata", "doc_id"),
     ("ai_action_runs", "doc_id"),
   ] {
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
       "UPDATE {table} SET {column}=NULL WHERE workspace_id=$1 AND {column}=$2"
-    ))
+    )))
     .bind(workspace_id)
     .bind(doc_id)
     .execute(&mut **transaction)

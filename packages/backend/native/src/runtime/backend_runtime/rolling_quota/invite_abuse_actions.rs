@@ -61,7 +61,7 @@ async fn claim_invite_abuse_action(pool: &PgPool, action_id: &str, worker_id: &s
        WHERE action.id = $1::bigint
        FOR UPDATE OF action"#
   );
-  let candidate = sqlx::query(&candidate_query)
+  let candidate = sqlx::query(sqlx::AssertSqlSafe(candidate_query))
     .bind(action_id)
     .fetch_optional(&mut *tx)
     .await
@@ -141,7 +141,7 @@ async fn claim_retryable_invite_abuse_actions(
       LIMIT $1
       FOR UPDATE OF action SKIP LOCKED"#
   );
-  let candidates = sqlx::query(&query)
+  let candidates = sqlx::query(sqlx::AssertSqlSafe(query))
     .bind(limit.saturating_mul(4))
     .fetch_all(&mut *tx)
     .await

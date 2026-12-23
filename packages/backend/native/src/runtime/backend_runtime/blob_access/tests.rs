@@ -137,11 +137,13 @@ async fn teardown(fixture: &Fixture) {
     "workspace_members",
     "workspace_access_policies",
   ] {
-    sqlx::query(&format!("DELETE FROM {table} WHERE workspace_id=$1"))
-      .bind(&fixture.workspace_id)
-      .execute(&fixture.pool)
-      .await
-      .unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+      "DELETE FROM {table} WHERE workspace_id=$1"
+    )))
+    .bind(&fixture.workspace_id)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
   }
   sqlx::query("DELETE FROM workspaces WHERE id=$1")
     .bind(&fixture.workspace_id)

@@ -5,8 +5,8 @@ use std::{
 };
 
 use assetpack_core::{
-  Codec, FileHint, FileTransformConfig, Hash32, ObjectKind, Pipeline, PipelineConfig, SqliteStore, TransformRegistry,
-  TransformSelector, build_recipe, pack::ObjectRecord, parse_recipe_checked,
+  AsyncObjectSource, Codec, FileHint, FileTransformConfig, Hash32, ObjectKind, ObjectRecord, Pipeline, PipelineConfig,
+  SqlxStore, TransformDecoderRegistry, TransformSelector, build_recipe, parse_recipe_checked,
 };
 use sqlx::Row;
 
@@ -82,17 +82,17 @@ pub(super) async fn put(
     objects.push(ObjectRecord {
       hash: chunk.hash,
       kind: ObjectKind::Chunk,
-      size: chunk.raw_len as u64,
+      decoded_len: chunk.raw_len as u64,
       codec: chunk.codec,
-      content: payload,
+      stored_bytes: payload,
     });
   }
   objects.push(ObjectRecord {
     hash: recipe_hash,
     kind: ObjectKind::Recipe,
-    size: recipe.len() as u64,
+    decoded_len: recipe.len() as u64,
     codec: Codec::Raw,
-    content: recipe,
+    stored_bytes: recipe,
   });
 
   let mut tx = store
@@ -164,7 +164,7 @@ pub(super) async fn get(config: &FsStorageConfig, scope: &str, key: &str) -> Run
   let recipe_hash = Hash32::from_hex(&row.recipe_hash)
     .map_err(|err| RuntimeError::invalid_state(format!("Assetpack manifest recipe hash is invalid: {err}")))?;
   let Some(recipe_object) = store
-    .get_object(&recipe_hash)
+    .read_object(&recipe_hash)
     .await
     .map_err(|err| RuntimeError::invalid_state(format!("Assetpack recipe read failed: {err}")))?
   else {
@@ -172,13 +172,13 @@ pub(super) async fn get(config: &FsStorageConfig, scope: &str, key: &str) -> Run
       "Assetpack recipe object is missing for {key}"
     )));
   };
-  let recipe = parse_recipe_checked(&recipe_object.content, &recipe_hash)
+  let recipe = parse_recipe_checked(&recipe_object.bytes, &recipe_hash)
     .map_err(|err| RuntimeError::invalid_state(format!("Assetpack recipe parse failed: {err}")))?;
 
   let mut stored_stream = Vec::with_capacity(recipe.stored_stream_size as usize);
   for (chunk_hash, expected_len) in &recipe.chunks {
     let Some(chunk) = store
-      .get_object(chunk_hash)
+      .read_object(chunk_hash)
       .await
       .map_err(|err| RuntimeError::invalid_state(format!("Assetpack chunk read failed: {err}")))?
     else {
@@ -186,15 +186,15 @@ pub(super) async fn get(config: &FsStorageConfig, scope: &str, key: &str) -> Run
         "Assetpack chunk is missing for {key}: {chunk_hash}"
       )));
     };
-    if chunk.kind != ObjectKind::Chunk || chunk.size != *expected_len as u64 {
+    if chunk.kind != ObjectKind::Chunk || chunk.bytes.len() as u64 != *expected_len as u64 {
       return Err(RuntimeError::invalid_state(format!(
         "Assetpack chunk metadata mismatch for {key}: {chunk_hash}"
       )));
     }
-    stored_stream.extend_from_slice(&chunk.content);
+    stored_stream.extend_from_slice(&chunk.bytes);
   }
 
-  let body = decode_stored_stream(recipe.transform_id, stored_stream)?;
+  let body = decode_stored_stream(recipe.transform_id, recipe.transform_version, stored_stream)?;
   if body.len() as u64 != recipe.original_file_size || Hash32::sha3_256(&body) != recipe.original_file_hash {
     return Err(RuntimeError::invalid_state(format!(
       "Assetpack reconstructed body failed integrity check for {key}"
@@ -345,8 +345,8 @@ pub(super) async fn delete(config: &FsStorageConfig, scope: &str, key: &str) -> 
   Ok(())
 }
 
-async fn open_store(config: &FsStorageConfig) -> RuntimeResult<SqliteStore> {
-  let store = SqliteStore::open(store_path(config))
+async fn open_store(config: &FsStorageConfig) -> RuntimeResult<SqlxStore> {
+  let store = SqlxStore::open(store_path(config))
     .await
     .map_err(|err| RuntimeError::invalid_state(format!("Assetpack store open failed: {err}")))?;
   ensure_manifest_schema(&store).await?;
@@ -368,7 +368,7 @@ struct ManifestRow {
   metadata: ObjectMetadata,
 }
 
-async fn ensure_manifest_schema(store: &SqliteStore) -> RuntimeResult<()> {
+async fn ensure_manifest_schema(store: &SqlxStore) -> RuntimeResult<()> {
   sqlx::query(
     r#"
     CREATE TABLE IF NOT EXISTS storage_assetpack_blobs (
@@ -395,7 +395,7 @@ async fn ensure_manifest_schema(store: &SqliteStore) -> RuntimeResult<()> {
   Ok(())
 }
 
-async fn manifest_row(store: &SqliteStore, scope: &str, key: &str) -> RuntimeResult<Option<ManifestRow>> {
+async fn manifest_row(store: &SqlxStore, scope: &str, key: &str) -> RuntimeResult<Option<ManifestRow>> {
   let row = sqlx::query(
     r#"
     SELECT recipe_hash, content_type, content_length, checksum_crc32, last_modified_ms
@@ -424,12 +424,13 @@ async fn manifest_row(store: &SqliteStore, scope: &str, key: &str) -> RuntimeRes
     .transpose()
 }
 
-fn decode_stored_stream(transform_id: u16, stored_stream: Vec<u8>) -> RuntimeResult<Vec<u8>> {
+fn decode_stored_stream(transform_id: u16, transform_version: u16, stored_stream: Vec<u8>) -> RuntimeResult<Vec<u8>> {
   let transform_config = FileTransformConfig::default();
-  let registry = TransformRegistry::new(&transform_config, assetpack_transform_precomp2::default_specs());
+  let registry = TransformDecoderRegistry::new(assetpack_transform_precomp2::default_decoders(&transform_config))
+    .map_err(|err| RuntimeError::invalid_state(format!("Assetpack transform registry failed: {err}")))?;
   let transform = registry
-    .get(transform_id)
-    .ok_or_else(|| RuntimeError::invalid_state(format!("Assetpack transform is not registered: {transform_id}")))?;
+    .get(transform_id, transform_version)
+    .map_err(|err| RuntimeError::invalid_state(format!("Assetpack transform is not registered: {err}")))?;
   let mut out = Vec::new();
   transform
     .decode(&mut BufReader::new(Cursor::new(stored_stream)), &mut out)

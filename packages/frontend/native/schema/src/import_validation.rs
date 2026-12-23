@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use sqlx::{Pool, Row, sqlite::Sqlite};
+use sqlx::{AssertSqlSafe, Pool, Row, sqlite::Sqlite};
 
 pub struct ImportSchemaRules {
   pub tables: &'static [ImportTableRule],
@@ -245,7 +245,7 @@ async fn validate_schema(pool: &Pool<Sqlite>, rules: &ImportSchemaRules, mode: V
 
 async fn table_columns_match(pool: &Pool<Sqlite>, rule: &ImportTableRule) -> sqlx::Result<bool> {
   let pragma = format!("PRAGMA table_info(\"{}\")", rule.name);
-  let rows = sqlx::query(&pragma).fetch_all(pool).await?;
+  let rows = sqlx::query(AssertSqlSafe(pragma)).fetch_all(pool).await?;
   let columns = rows
     .into_iter()
     .map(|row| row.try_get::<String, _>("name"))
@@ -263,7 +263,7 @@ async fn table_columns_match(pool: &Pool<Sqlite>, rule: &ImportTableRule) -> sql
 
 async fn index_columns_match(pool: &Pool<Sqlite>, rule: &ImportIndexRule) -> sqlx::Result<bool> {
   let pragma = format!("PRAGMA index_info(\"{}\")", rule.name);
-  let rows = sqlx::query(&pragma).fetch_all(pool).await?;
+  let rows = sqlx::query(AssertSqlSafe(pragma)).fetch_all(pool).await?;
   let columns = rows
     .into_iter()
     .map(|row| row.try_get::<String, _>("name"))

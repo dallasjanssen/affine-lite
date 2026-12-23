@@ -632,7 +632,7 @@ mod tests {
       } else {
         format!("SELECT count(*) FROM {table} WHERE workspace_id=$1")
       };
-      let actual: i64 = sqlx::query_scalar(&query)
+      let actual: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(query))
         .bind(workspace_id)
         .fetch_one(pool)
         .await
@@ -852,7 +852,11 @@ mod tests {
         } else {
           format!("DELETE FROM {table} WHERE workspace_id=$1")
         };
-        sqlx::query(&query).bind(&id).execute(&pool).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(query))
+          .bind(&id)
+          .execute(&pool)
+          .await
+          .unwrap();
       }
       if remaining != "storage_reconciliation_checkpoints" {
         sqlx::query("DELETE FROM storage_reconciliation_checkpoints WHERE scope=$1")
