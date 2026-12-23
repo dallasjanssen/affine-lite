@@ -31,16 +31,18 @@ export const BlockSchema = z.object({
     children: ContentSchema,
     isFlatData: z.boolean().optional(),
     props: z
-      .function()
-      .args(z.custom<InternalPrimitives>())
-      .returns(z.record(z.any()))
+      .custom<(internalPrimitives: InternalPrimitives) => Record<string, any>>(
+        v => typeof v === 'function'
+      )
       .optional(),
-    toModel: z.function().args().returns(z.custom<BlockModel>()).optional(),
+    toModel: z
+      .custom<() => BlockModel>(v => typeof v === 'function')
+      .optional(),
   }),
   transformer: z
-    .function()
-    .args(z.custom<Map<string, unknown>>())
-    .returns(z.custom<BaseBlockTransformer>())
+    .custom<(transformerConfig: Map<string, unknown>) => BaseBlockTransformer>(
+      v => typeof v === 'function'
+    )
     .optional(),
 });
 

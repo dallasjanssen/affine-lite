@@ -2,7 +2,7 @@ import { type PasswordLimitsFragment } from '@affine/graphql';
 import { useI18n } from '@affine/i18n';
 import { type Options, passwordStrength } from 'check-password-strength';
 import { type FC, useCallback, useEffect, useMemo, useState } from 'react';
-import { z, type ZodCustomIssue, ZodIssueCode } from 'zod';
+import { z } from 'zod';
 
 import type { InputProps } from '../../../ui/input';
 import { Input } from '../../../ui/input';
@@ -57,14 +57,14 @@ export const PasswordInput: FC<
     return z.string().superRefine((val, ctx) => {
       if (val.length < minLength) {
         ctx.addIssue({
-          code: ZodIssueCode.custom,
+          code: 'custom',
           params: {
             status: 'minimum',
           },
         });
       } else if (val.length > maxLength) {
         ctx.addIssue({
-          code: ZodIssueCode.custom,
+          code: 'custom',
           params: {
             status: 'maximum',
           },
@@ -77,7 +77,7 @@ export const PasswordInput: FC<
       );
 
       ctx.addIssue({
-        code: ZodIssueCode.custom,
+        code: 'custom',
         message: 'password strength',
         path: ['strength'],
         params: {
@@ -92,7 +92,7 @@ export const PasswordInput: FC<
       const result = validationSchema.safeParse(password);
       let canSubmit = false;
       if (!result.success) {
-        const issues = result.error.issues as ZodCustomIssue[];
+        const issues = result.error.issues as z.core.$ZodIssueCustom[];
         const firstIssue = issues[0];
         setStatus(firstIssue.params?.status || null);
         // ignore strength error

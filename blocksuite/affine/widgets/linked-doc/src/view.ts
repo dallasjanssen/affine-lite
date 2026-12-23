@@ -16,34 +16,27 @@ const optionsSchema = z.object({
   ignoreBlockTypes: z.array(z.string()).optional(),
   ignoreSelector: z.string().optional(),
   getMenus: z.optional(
-    z
-      .function()
-      .args(
-        z.string(),
-        z.function().returns(z.void()),
-        z.custom<EditorHost>(),
-        z.custom<AffineInlineEditor>(),
-        z.instanceof(AbortSignal)
-      )
-      .returns(
-        z.union([
-          z.promise(z.array(z.custom<LinkedMenuGroup>())),
-          z.array(z.custom<LinkedMenuGroup>()),
-        ])
-      )
+    z.custom<
+      (
+        query: string,
+        abort: () => void,
+        editorHost: EditorHost,
+        inlineEditor: AffineInlineEditor,
+        abortSignal: AbortSignal
+      ) => Promise<LinkedMenuGroup[]> | LinkedMenuGroup[]
+    >(v => typeof v === 'function')
   ),
 
   autoFocusedItemKey: z.optional(
-    z
-      .function()
-      .args(
-        z.array(z.custom<LinkedMenuGroup>()),
-        z.string(),
-        z.string().nullable(),
-        z.custom<EditorHost>(),
-        z.custom<AffineInlineEditor>()
-      )
-      .returns(z.string().nullable())
+    z.custom<
+      (
+        menus: LinkedMenuGroup[],
+        query: string,
+        currentActiveKey: string | null,
+        editorHost: EditorHost,
+        inlineEditor: AffineInlineEditor
+      ) => string | null
+    >(v => typeof v === 'function')
   ),
 
   mobile: z
@@ -52,7 +45,10 @@ const optionsSchema = z.object({
         z.union([z.string(), z.instanceof(HTMLElement), z.custom<Window>()])
       ),
       scrollTopOffset: z.optional(
-        z.union([z.number(), z.function().returns(z.number())])
+        z.union([
+          z.number(),
+          z.custom<() => number>(v => typeof v === 'function'),
+        ])
       ),
     })
     .optional(),

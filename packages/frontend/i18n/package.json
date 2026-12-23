@@ -21,9 +21,9 @@
     "@affine/debug": "workspace:*",
     "@magic-works/i18n-codegen": "^0.6.1",
     "dayjs": "^1.11.13",
-    "i18next": "^25.0.0",
+    "i18next": "^26.3.4",
     "react": "^19.2.1",
-    "react-i18next": "^15.2.0"
+    "react-i18next": "^17.1.13"
   },
   "devDependencies": {
     "@affine-tools/cli": "workspace:*",

@@ -49,6 +49,7 @@ export function defineTool<TSchema extends ZodTypeAny, TResult>(tool: {
 }): CopilotTool {
   return {
     ...tool,
+    execute: tool.execute as CopilotTool['execute'],
     jsonSchema: tool.jsonSchema ?? toToolJsonSchema(tool.inputSchema),
   };
 }

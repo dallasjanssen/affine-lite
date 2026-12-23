@@ -32,7 +32,9 @@ const ToolsConfigSchema = z.preprocess(
     }
     return val || {};
   },
-  z.record(z.enum(['searchWorkspace', 'readingDocs']), z.boolean()).default({})
+  z
+    .partialRecord(z.enum(['searchWorkspace', 'readingDocs']), z.boolean())
+    .default({})
 );
 
 export type ToolsConfig = z.infer<typeof ToolsConfigSchema>;

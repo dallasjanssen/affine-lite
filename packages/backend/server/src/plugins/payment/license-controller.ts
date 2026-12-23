@@ -34,9 +34,9 @@ const UpdateRecurringParams = z.object({
 });
 const ActivateParams = z.object({
   workspaceId: z.string().min(1),
-  operationId: z.string().uuid(),
+  operationId: z.guid(),
 });
-const ValidateKey = z.string().uuid();
+const ValidateKey = z.guid();
 const HealthParams = z.object({ workspaceId: z.string().min(1) });
 
 interface LicenseEnvelope {

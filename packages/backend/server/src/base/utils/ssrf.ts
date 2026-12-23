@@ -103,7 +103,7 @@ export async function safeFetch(
     const body =
       method === 'HEAD' || [204, 205, 304].includes(response.status)
         ? null
-        : response.body;
+        : (response.body as Uint8Array<ArrayBuffer>);
     const webResponse = new Response(body, {
       status: response.status,
       headers: response.headers,

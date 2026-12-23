@@ -15,7 +15,7 @@ export interface Reply extends ReplyType {
 
 // TODO(@fengmk2): move IdSchema to common/base.ts
 const IdSchema = z.string().trim().min(1).max(100);
-const JSONSchema = z.record(z.any());
+const JSONSchema = z.record(z.string(), z.any());
 
 export const CommentCreateSchema = z.object({
   workspaceId: IdSchema,

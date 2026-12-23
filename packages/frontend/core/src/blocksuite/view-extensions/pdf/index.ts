@@ -11,10 +11,9 @@ import { patchForPDFEmbedView } from './pdf-view';
 const optionsSchema = z.object({
   enablePDFEmbedPreview: z.boolean().optional(),
   reactToLit: z.optional(
-    z
-      .function()
-      .args(z.custom<ElementOrFactory>(), z.boolean().optional())
-      .returns(z.custom<TemplateResult>())
+    z.custom<
+      (element: ElementOrFactory, rerendering?: boolean) => TemplateResult
+    >(v => typeof v === 'function')
   ),
 });
 

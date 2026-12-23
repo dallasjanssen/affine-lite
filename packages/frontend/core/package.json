@@ -57,7 +57,7 @@
     "cmdk": "^1.0.4",
     "core-js": "^3.39.0",
     "dayjs": "^1.11.13",
-    "dompurify": "^3.4.11",
+    "dompurify": "^3.5.2",
     "eventemitter2": "^6.4.9",
     "file-type": "^21.0.0",
     "filesize": "^10.1.6",
@@ -83,7 +83,7 @@
     "react": "^19.2.1",
     "react-dom": "^19.2.1",
     "react-error-boundary": "^6.0.0",
-    "react-router-dom": "^7.18.4",
+    "react-router-dom": "^7.18.8",
     "react-transition-state": "^2.2.0",
     "react-virtuoso": "^4.12.3",
     "recharts": "^2.15.4",
@@ -95,7 +95,7 @@
     "tinykeys": "patch:tinykeys@npm%3A2.1.0#~/.yarn/patches/tinykeys-npm-2.1.0-819feeaed0.patch",
     "y-protocols": "^1.0.6",
     "yjs": "^13.6.27",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@blocksuite/affine-ext-loader": "workspace:*",
@@ -109,7 +109,7 @@
     "@vanilla-extract/css": "^1.21.3",
     "fake-indexeddb": "^6.0.0",
     "happy-dom": "^21.0.0",
-    "vite": "^7.3.7",
+    "vite": "^7.3.8",
     "vitest": "^4.1.11"
   }
 }

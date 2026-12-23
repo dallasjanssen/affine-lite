@@ -9,8 +9,8 @@ import { ChatSessionService } from '../session';
 import { DelegatedEditorService } from './service';
 
 const identity = {
-  requestId: z.string().uuid(),
-  runId: z.string().uuid(),
+  requestId: z.guid(),
+  runId: z.guid(),
   toolCallId: z.string().min(1).max(256),
   sessionId: z.string().min(1),
   workspaceId: z.string().min(1),

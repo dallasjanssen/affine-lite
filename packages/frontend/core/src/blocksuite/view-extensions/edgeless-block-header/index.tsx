@@ -14,10 +14,9 @@ import { z } from 'zod';
 const optionsSchema = z.object({
   isInPeekView: z.boolean(),
   framework: z.instanceof(FrameworkProvider),
-  reactToLit: z
-    .function()
-    .args(z.custom<ElementOrFactory>(), z.boolean().optional())
-    .returns(z.custom<TemplateResult>()),
+  reactToLit: z.custom<
+    (element: ElementOrFactory, rerendering?: boolean) => TemplateResult
+  >(v => typeof v === 'function'),
 });
 
 export type EdgelessBlockHeaderViewOptions = z.infer<typeof optionsSchema>;

@@ -1,13 +1,16 @@
 import type { DocsPropertiesMeta } from '@blocksuite/affine/store';
 import { z } from 'zod';
 
-export const literalValueSchema: z.ZodType<LiteralValue, z.ZodTypeDef> =
+export const literalValueSchema: z.ZodType<LiteralValue, LiteralValue> =
   z.union([
     z.number(),
     z.string(),
     z.boolean(),
     z.array(z.lazy(() => literalValueSchema)),
-    z.record(z.lazy(() => literalValueSchema)),
+    z.record(
+      z.string(),
+      z.lazy(() => literalValueSchema)
+    ),
   ]);
 
 export type LiteralValue =
@@ -19,7 +22,7 @@ export type LiteralValue =
     }
   | Array<LiteralValue>;
 
-export const refSchema: z.ZodType<Ref, z.ZodTypeDef> = z.object({
+export const refSchema: z.ZodType<Ref, Ref> = z.object({
   type: z.literal('ref'),
   name: z.never(),
 });

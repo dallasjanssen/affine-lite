@@ -45,7 +45,7 @@ export type Turn = z.infer<typeof TurnSchema>;
 
 export const ValidatedStructuredValueSchema = z
   .object({
-    value: z.any(),
+    value: z.any().optional(),
     schemaHash: z.string(),
     schemaValidationVersion: z.string(),
     provider: z.string(),

@@ -80,7 +80,7 @@ test('should throw error when update settings with invalid payload', async t => 
     }),
     {
       instanceOf: ZodError,
-      message: /Expected boolean, received number/,
+      message: /expected boolean, received number/,
     }
   );
 });

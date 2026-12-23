@@ -46,7 +46,7 @@ export const OAuthCallbackBodySchema = z
 
 export const OAuthStateEnvelopeSchema = z
   .object({
-    state: z.string().uuid(),
+    state: z.guid(),
     provider: OAuthProviderSchema,
     client: OAuthClientSchema,
     flow: z.enum(['popup', 'redirect']).optional(),

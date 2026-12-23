@@ -38,7 +38,7 @@ type ConfigType = EnvConfigType | 'array' | 'object' | 'any';
 export type ConfigDescriptor<T> = {
   desc: string;
   type: ConfigType;
-  validate: (value: T) => z.SafeParseReturnType<T, T>;
+  validate: (value: T) => z.ZodSafeParseResult<T>;
   schema: JSONSchema;
   default: T;
   env?: [string, EnvConfigType];
@@ -49,7 +49,7 @@ export type ConfigDescriptor<T> = {
 type ConfigDefineDescriptor<T> = {
   desc: string;
   default: T;
-  validate?: (value: T) => z.SafeParseReturnType<T, T>;
+  validate?: (value: T) => z.ZodSafeParseResult<T>;
   shape?: z.ZodType<T>;
   env?: string | [string, EnvConfigType];
   link?: string;
@@ -273,8 +273,9 @@ export function defineNativeModuleConfig<T extends keyof AppConfigSchema>(
                   success: false as const,
                   error: new z.ZodError(
                     errors.map(message => ({
-                      code: z.ZodIssueCode.custom,
+                      code: 'custom' as const,
                       message,
+                      input: value,
                       path: [],
                     }))
                   ),

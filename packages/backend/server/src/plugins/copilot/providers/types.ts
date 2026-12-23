@@ -186,7 +186,7 @@ export const ChatMessageAttachment = z.union([
 export const PromptResponseFormatSchema = z
   .object({
     type: z.literal('json_schema'),
-    responseSchemaJson: z.record(z.unknown()).optional(),
+    responseSchemaJson: z.record(z.string(), z.unknown()).optional(),
     schemaHash: z.string().optional(),
     strict: z.boolean().optional(),
   })
@@ -199,7 +199,7 @@ export const PureMessageSchema = z.object({
   content: z.string(),
   streamObjects: z.array(StreamObjectSchema).optional().nullable(),
   attachments: z.array(ChatMessageAttachment).optional().nullable(),
-  params: z.record(z.any()).optional().nullable(),
+  params: z.record(z.string(), z.any()).optional().nullable(),
   responseFormat: PromptResponseFormatSchema.optional().nullable(),
 });
 
@@ -262,7 +262,7 @@ export type CopilotChatTools = NonNullable<
 export const CopilotStructuredOptionsSchema =
   CopilotProviderOptionsSchema.merge(PromptConfigStrictSchema)
     .extend({
-      responseSchemaJson: z.record(z.unknown()).optional(),
+      responseSchemaJson: z.record(z.string(), z.unknown()).optional(),
       schemaHash: z.string().optional(),
       strict: z.boolean().optional(),
     })
