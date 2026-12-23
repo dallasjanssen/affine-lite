@@ -65,7 +65,7 @@ export const createArtifactReadTool = (
       'Read extracted content from an artifact within the current retrieval scope. Use cursor to continue a truncated result.',
     inputSchema: z
       .object({
-        artifact_id: z.string().uuid(),
+        artifact_id: z.guid(),
         max_chars: z.number().int().min(1).max(100_000).optional(),
         cursor: z.string().max(128).optional(),
       })

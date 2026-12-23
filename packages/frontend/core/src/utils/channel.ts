@@ -41,10 +41,11 @@ export const appNames = {
 } satisfies Record<Channel, string>;
 
 export const appSchemaUrl = z.custom<string>(
-  (url: string) => {
+  url => {
     try {
-      return appSchemes.safeParse(new URL(url).protocol.replace(':', ''))
-        .success;
+      return appSchemes.safeParse(
+        new URL(url as string).protocol.replace(':', '')
+      ).success;
     } catch {
       return false;
     }

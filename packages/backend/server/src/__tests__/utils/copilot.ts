@@ -134,7 +134,10 @@ export async function submitTranscriptTask(
       blobId,
       workspaceId,
       blobs: content.map(
-        buffer => new File([buffer], fileName, { type: 'audio/opus' })
+        buffer =>
+          new File([buffer as Uint8Array<ArrayBuffer>], fileName, {
+            type: 'audio/opus',
+          })
       ),
       input: input ?? null,
     },

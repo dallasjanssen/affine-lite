@@ -51,7 +51,7 @@ export async function executeToolCall(
   try {
     const args =
       tool.inputSchema instanceof z.ZodType
-        ? tool.inputSchema.parse(request.args)
+        ? (tool.inputSchema.parse(request.args) as Record<string, unknown>)
         : request.args;
     const output = await tool.execute(args, options);
     return {

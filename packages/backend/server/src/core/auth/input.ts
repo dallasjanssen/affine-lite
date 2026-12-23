@@ -27,11 +27,11 @@ export function extractTokenFromHeader(authorization: string) {
   return parsed.success ? parsed.data : undefined;
 }
 
-export const SessionIdSchema = z.string().uuid();
-export const RefreshAttemptSchema = z.string().uuid().optional();
+export const SessionIdSchema = z.guid();
+export const RefreshAttemptSchema = z.guid().optional();
 
 export const UserIdSchema = z.union([
-  z.string().uuid(),
+  z.guid(),
   z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
 ]);
 
@@ -71,7 +71,7 @@ export const OpenAppSignInBodySchema = z
 export const AuthSessionExchangeBodySchema = z
   .object({
     code: ChallengeTokenSchema,
-    installationId: z.string().uuid(),
+    installationId: z.guid(),
     platform: z.enum(['ios', 'android', 'electron']),
     deviceName: z.string().trim().min(1).max(200).optional(),
   })

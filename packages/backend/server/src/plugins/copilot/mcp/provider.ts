@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { McpAccessMode } from '@prisma/client';
-import z from 'zod/v3';
+import { z } from 'zod';
 
 import {
   DocCreateIncompleteError,

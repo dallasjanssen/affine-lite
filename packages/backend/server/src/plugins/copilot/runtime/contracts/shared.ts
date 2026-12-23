@@ -25,11 +25,11 @@ export const JsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
   z.union([
     JsonPrimitiveSchema,
     z.array(JsonValueSchema),
-    z.record(JsonValueSchema),
+    z.record(z.string(), JsonValueSchema),
   ])
 );
 
-export const JsonObjectSchema = z.record(JsonValueSchema);
+export const JsonObjectSchema = z.record(z.string(), JsonValueSchema);
 
 export const NonEmptyStringSchema = z.string().trim().min(1);
 

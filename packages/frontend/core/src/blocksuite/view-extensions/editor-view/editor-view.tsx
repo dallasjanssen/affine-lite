@@ -34,15 +34,14 @@ const optionsSchema = z.object({
   framework: z.instanceof(FrameworkProvider),
 
   // react renderer
-  reactToLit: z
-    .function()
-    .args(z.custom<ElementOrFactory>(), z.boolean().optional())
-    .returns(z.custom<TemplateResult>()),
+  reactToLit: z.custom<
+    (element: ElementOrFactory, rerendering?: boolean) => TemplateResult
+  >(v => typeof v === 'function'),
   confirmModal: z.object({
-    openConfirmModal: z
-      .function()
-      .args(z.custom<ConfirmModalProps>().optional(), z.any().optional()),
-    closeConfirmModal: z.function(),
+    openConfirmModal: z.custom<
+      (props?: ConfirmModalProps, options?: any) => void
+    >(v => typeof v === 'function'),
+    closeConfirmModal: z.custom<() => void>(v => typeof v === 'function'),
   }),
 
   scope: z.enum(['doc', 'workspace']).optional(),

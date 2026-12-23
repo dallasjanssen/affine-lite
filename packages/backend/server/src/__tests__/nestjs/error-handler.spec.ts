@@ -192,12 +192,14 @@ test('should be able to handle validation error in graphql query', async t => {
     err.message,
     `Validation error, errors: [
   {
-    "validation": "email",
-    "code": "invalid_string",
-    "message": "Invalid email",
+    "origin": "string",
+    "code": "invalid_format",
+    "format": "email",
+    "pattern": "/^(?:[A-Za-z0-9_'+\\\\-]+\\\\.)*[A-Za-z0-9_'+\\\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\\\-]*\\\\.)+[A-Za-z]{2,}$/",
     "path": [
       "email"
-    ]
+    ],
+    "message": "Invalid email address"
   }
 ]`
   );
@@ -256,23 +258,24 @@ test('should be able to handle validation error in http request', async t => {
     res.body.message,
     `Validation error, errors: [
   {
-    "validation": "email",
-    "code": "invalid_string",
-    "message": "Invalid email",
+    "origin": "string",
+    "code": "invalid_format",
+    "format": "email",
+    "pattern": "/^(?:[A-Za-z0-9_'+\\\\-]+\\\\.)*[A-Za-z0-9_'+\\\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\\\-]*\\\\.)+[A-Za-z]{2,}$/",
     "path": [
       "email"
-    ]
+    ],
+    "message": "Invalid email address"
   },
   {
+    "origin": "string",
     "code": "too_small",
     "minimum": 1,
-    "type": "string",
     "inclusive": true,
-    "exact": false,
-    "message": "String must contain at least 1 character(s)",
     "path": [
       "foo"
-    ]
+    ],
+    "message": "Too small: expected string to have >=1 characters"
   }
 ]`
   );
@@ -325,12 +328,14 @@ test('should be able to handle validation error in graphql mutation', async t =>
     error.message,
     `Validation error, errors: [
   {
-    "validation": "email",
-    "code": "invalid_string",
-    "message": "Invalid email",
+    "origin": "string",
+    "code": "invalid_format",
+    "format": "email",
+    "pattern": "/^(?:[A-Za-z0-9_'+\\\\-]+\\\\.)*[A-Za-z0-9_'+\\\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\\\-]*\\\\.)+[A-Za-z]{2,}$/",
     "path": [
       "email"
-    ]
+    ],
+    "message": "Invalid email address"
   }
 ]`
   );

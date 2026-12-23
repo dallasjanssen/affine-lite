@@ -158,10 +158,10 @@ export const TranscriptPayloadSchema = z.unknown().transform((input, ctx) => {
   }
 
   const issue = canonical.error.issues[0] ?? {
-    code: z.ZodIssueCode.custom,
+    code: 'custom' as const,
     message: 'invalid transcript payload',
   };
 
-  ctx.addIssue(issue);
+  ctx.addIssue({ ...issue });
   return z.NEVER;
 }) as z.ZodType<CanonicalTranscriptPayload>;

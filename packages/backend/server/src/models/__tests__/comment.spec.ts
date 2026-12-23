@@ -33,7 +33,7 @@ test('should throw error when content is null', async t => {
       userId: owner.id,
     }),
     {
-      message: /Expected object, received null/,
+      message: /expected record, received null/,
     }
   );
 
@@ -44,7 +44,7 @@ test('should throw error when content is null', async t => {
       commentId: randomUUID(),
     }),
     {
-      message: /Expected object, received null/,
+      message: /expected record, received null/,
     }
   );
 });

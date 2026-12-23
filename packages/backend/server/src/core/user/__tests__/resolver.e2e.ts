@@ -98,7 +98,7 @@ test('should throw error when update user settings with invalid input', async t 
       receiveMentionEmail: null,
     }),
     {
-      message: /Expected boolean, received null/,
+      message: /expected boolean, received null/,
     }
   );
 });
