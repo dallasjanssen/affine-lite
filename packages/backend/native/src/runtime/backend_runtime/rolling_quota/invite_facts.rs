@@ -217,7 +217,7 @@ pub(super) async fn load_active_abuse_subjects(pool: &PgPool) -> RuntimeResult<I
      subject.subject_key ORDER BY evidence.id DESC LIMIT 1) evidence ON true WHERE subject.status <> 'active' OR \
      subject.kind NOT IN ('actor_email', 'workspace', 'source_prefix_domain') ORDER BY subject.subject_key"
   );
-  let rows = sqlx::query(&query)
+  let rows = sqlx::query(sqlx::AssertSqlSafe(query))
     .fetch_all(pool)
     .await
     .map_err(|err| RuntimeError::database("failed to load active invite abuse subjects", err))?;

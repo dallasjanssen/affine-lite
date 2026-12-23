@@ -1,6 +1,9 @@
 use std::borrow::Cow;
 
-use sqlx::migrate::{Migration, MigrationType, Migrator};
+use sqlx::{
+  SqlStr,
+  migrate::{Migration, MigrationType, Migrator},
+};
 
 pub mod import_validation;
 pub mod v1;
@@ -125,7 +128,7 @@ pub fn get_migrator() -> Migrator {
       } else {
         MigrationType::Simple
       },
-      Cow::from(up),
+      SqlStr::from_static(up),
       false,
     ));
 
@@ -134,7 +137,7 @@ pub fn get_migrator() -> Migrator {
         migrations.len() as i64 + 1,
         Cow::from(name),
         MigrationType::ReversibleDown,
-        Cow::from(down),
+        SqlStr::from_static(down),
         false,
       ));
     }

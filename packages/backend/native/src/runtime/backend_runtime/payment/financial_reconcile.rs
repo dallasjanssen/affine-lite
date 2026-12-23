@@ -176,7 +176,7 @@ async fn financial_candidate(runtime: &PaymentRuntime, namespace: &str) -> Runti
          AND (object_kind || ':' || external_id) {comparison} $2
        ORDER BY object_kind,external_id LIMIT 1"#,
   );
-  let mut row = sqlx::query(&query)
+  let mut row = sqlx::query(sqlx::AssertSqlSafe(query))
     .bind(namespace)
     .bind(key)
     .fetch_optional(&mut *tx)

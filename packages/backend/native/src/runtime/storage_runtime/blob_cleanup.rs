@@ -69,7 +69,7 @@ async fn projection_is_stale(connection: &mut PgConnection, workspace_id: &str) 
     )
   "#
   );
-  sqlx::query_scalar(&query)
+  sqlx::query_scalar(sqlx::AssertSqlSafe(query))
     .bind(workspace_id)
     .bind(None::<&str>)
     .bind(&current_doc_ids)
@@ -602,10 +602,12 @@ mod tests {
       "workspace_pages",
       "blobs",
     ] {
-      sqlx::query(&format!("DELETE FROM {table} WHERE workspace_id = $1"))
-        .bind(&fixture.workspace_id)
-        .execute(&fixture.pool)
-        .await?;
+      sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DELETE FROM {table} WHERE workspace_id = $1"
+      )))
+      .bind(&fixture.workspace_id)
+      .execute(&fixture.pool)
+      .await?;
     }
     sqlx::query("DELETE FROM storage_reconciliation_checkpoints WHERE scope = $1")
       .bind(&fixture.workspace_id)
@@ -759,12 +761,12 @@ mod tests {
     let function_name = format!("blob_purge_fault_{suffix}");
     let trigger_name = format!("blob_purge_fault_{suffix}");
     let mut connection = fixture.pool.acquire().await?;
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
       "CREATE FUNCTION {function_name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'blob \
        projection delete fault'; END $$; CREATE TRIGGER {trigger_name} BEFORE DELETE ON doc_blob_ref_projections FOR \
        EACH ROW WHEN (OLD.workspace_id='{}') EXECUTE FUNCTION {function_name}()",
       fixture.workspace_id
-    ))
+    )))
     .execute(&mut *connection)
     .await?;
     let interrupted = super::super::doc_blob_refs::purge_removed_doc_projections(
@@ -773,9 +775,9 @@ mod tests {
       std::slice::from_ref(&fixture.workspace_id),
     )
     .await;
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
       "DROP TRIGGER {trigger_name} ON doc_blob_ref_projections; DROP FUNCTION {function_name}()"
-    ))
+    )))
     .execute(&mut *connection)
     .await?;
     let refs_after =

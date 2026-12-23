@@ -284,11 +284,13 @@ async fn cleanup(pool: &PgPool, namespace: &str, marker: &str) {
     "payment_events",
     "provider_subscriptions",
   ] {
-    sqlx::query(&format!("DELETE FROM {table} WHERE provider_namespace=$1"))
-      .bind(namespace)
-      .execute(pool)
-      .await
-      .unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+      "DELETE FROM {table} WHERE provider_namespace=$1"
+    )))
+    .bind(namespace)
+    .execute(pool)
+    .await
+    .unwrap();
   }
   sqlx::query("DELETE FROM runtime_states WHERE purpose LIKE 'payment_reconcile_cursor:%' AND lookup_key=$1")
     .bind(namespace)
@@ -2422,20 +2424,22 @@ async fn snapshot_commit_is_atomic_and_transfer_moves_the_entitlement() {
       }
       drop(upgrade_lock);
       let constraint = format!("license_upgrade_{}", uuid::Uuid::new_v4().simple());
-      sqlx::query(&format!(
+      sqlx::query(sqlx::AssertSqlSafe(format!(
         "ALTER TABLE licenses ADD CONSTRAINT {constraint} CHECK (key <> '{license_key}' OR workspace_id IS NULL) NOT \
          VALID"
-      ))
+      )))
       .execute(&pool)
       .await
       .unwrap();
       let failed = license_runtime.execute_for_test(json!({
         "action":"check_license_health","licenseKey":license_key,"validateKey":generation,"workspaceId":"remote-workspace",
       })).await;
-      sqlx::query(&format!("ALTER TABLE licenses DROP CONSTRAINT {constraint}"))
-        .execute(&pool)
-        .await
-        .unwrap();
+      sqlx::query(sqlx::AssertSqlSafe(format!(
+        "ALTER TABLE licenses DROP CONSTRAINT {constraint}"
+      )))
+      .execute(&pool)
+      .await
+      .unwrap();
       assert!(failed.is_err());
       let binding: (Option<String>, Option<String>) =
         sqlx::query_as("SELECT workspace_id,validate_key FROM licenses WHERE key=$1")
@@ -4841,19 +4845,21 @@ async fn purchase_attempts_survive_checkout_and_storekit_handoff() {
   .unwrap();
   let constraint = format!("rfc181_completion_failure_{marker}").replace('-', "_");
   let waiting_id = attempt_id.unwrap();
-  sqlx::query(&format!(
+  sqlx::query(sqlx::AssertSqlSafe(format!(
     "ALTER TABLE payment_operations ADD CONSTRAINT {constraint} CHECK (id <> '{waiting_id}' OR status <> 'completed') \
      NOT VALID"
-  ))
+  )))
   .execute(&pool)
   .await
   .unwrap();
   let mut committed_changes = PaymentApplyResult::default();
   let failed_completion = runtime.execute(retry.clone(), &mut committed_changes).await;
-  sqlx::query(&format!("ALTER TABLE payment_operations DROP CONSTRAINT {constraint}"))
-    .execute(&pool)
-    .await
-    .unwrap();
+  sqlx::query(sqlx::AssertSqlSafe(format!(
+    "ALTER TABLE payment_operations DROP CONSTRAINT {constraint}"
+  )))
+  .execute(&pool)
+  .await
+  .unwrap();
   assert!(
     failed_completion
       .err()
@@ -5176,10 +5182,10 @@ async fn operator_reconciliation_verifies_sources_and_commits_with_audit() {
   );
 
   let constraint = format!("rfc41_audit_failure_{marker}");
-  sqlx::query(&format!(
+  sqlx::query(sqlx::AssertSqlSafe(format!(
     "ALTER TABLE payment_reconciliations ADD CONSTRAINT {constraint} CHECK (request_id NOT IN \
      ('{marker}-fail','{marker}-linked-fail')) NOT VALID"
-  ))
+  )))
   .execute(&pool)
   .await
   .unwrap();
@@ -5330,9 +5336,9 @@ async fn operator_reconciliation_verifies_sources_and_commits_with_audit() {
       .to_string()
       .contains("record payment reconciliation")
   );
-  sqlx::query(&format!(
+  sqlx::query(sqlx::AssertSqlSafe(format!(
     "ALTER TABLE payment_reconciliations DROP CONSTRAINT {constraint}"
-  ))
+  )))
   .execute(&pool)
   .await
   .unwrap();

@@ -210,7 +210,7 @@ pub(super) async fn replace_doc_refs(
     .map_err(|err| RuntimeError::database("begin blob ref projection", err))?;
   let fingerprint_query =
     format!("WITH sources AS ({DOC_BLOB_SOURCES_SQL}) SELECT {SOURCE_FINGERPRINT_SQL} FROM sources");
-  let current_fingerprint: String = sqlx::query_scalar(&fingerprint_query)
+  let current_fingerprint: String = sqlx::query_scalar(sqlx::AssertSqlSafe(fingerprint_query))
     .bind(workspace_id)
     .bind(doc_id)
     .fetch_one(&mut *tx)
@@ -281,7 +281,7 @@ async fn rebuild_doc_blob_refs_inner(
     "WITH sources AS ({DOC_BLOB_SOURCES_SQL}), fingerprint AS (SELECT {SOURCE_FINGERPRINT_SQL} AS stamp FROM sources) \
      SELECT blob,timestamp,kind,stamp FROM sources CROSS JOIN fingerprint ORDER BY kind,timestamp,digest"
   );
-  let rows = sqlx::query_as::<_, (Vec<u8>, DateTime<Utc>, String, String)>(&source_query)
+  let rows = sqlx::query_as::<_, (Vec<u8>, DateTime<Utc>, String, String)>(sqlx::AssertSqlSafe(source_query))
     .bind(workspace_id)
     .bind(doc_id)
     .fetch_all(&mut *connection)

@@ -942,10 +942,12 @@ mod tests {
       ("embedding_projections", "source_id"),
       ("embedding_chunks", "source_id"),
     ] {
-      let count: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM {table} WHERE {column}=$1"))
-        .bind(embedding_source)
-        .fetch_one(&pool)
-        .await?;
+      let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) FROM {table} WHERE {column}=$1"
+      )))
+      .bind(embedding_source)
+      .fetch_one(&pool)
+      .await?;
       assert_eq!(count, 0, "permanent deletion left {table}");
     }
     let late_chunk = sqlx::query(
@@ -1654,10 +1656,12 @@ mod tests {
     assert_eq!(del_snap_editor.as_deref(), Some(user_b.as_str()));
 
     for table in ["runtime_doc_creators", "doc_grants", "updates", "snapshots"] {
-      sqlx::query(&format!("DELETE FROM {table} WHERE workspace_id=$1"))
-        .bind(&workspace_id)
-        .execute(&pool)
-        .await?;
+      sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DELETE FROM {table} WHERE workspace_id=$1"
+      )))
+      .bind(&workspace_id)
+      .execute(&pool)
+      .await?;
     }
     sqlx::query("DELETE FROM workspaces WHERE id=$1")
       .bind(&workspace_id)

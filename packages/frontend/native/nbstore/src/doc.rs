@@ -601,7 +601,10 @@ mod tests {
     for operation in ["INSERT ON snapshots", "DELETE ON updates"] {
       let create =
         format!("CREATE TRIGGER fail_compaction BEFORE {operation} BEGIN SELECT RAISE(ABORT, 'injected'); END");
-      sqlx::query(&create).execute(&storage.pool).await.unwrap();
+      sqlx::query(sqlx::AssertSqlSafe(create))
+        .execute(&storage.pool)
+        .await
+        .unwrap();
       assert!(storage.get_doc("doc".to_string()).await.is_err());
       assert!(storage.get_doc_snapshot("doc".to_string()).await.unwrap().is_none());
       assert_eq!(storage.get_doc_updates("doc".to_string()).await.unwrap().len(), 1);

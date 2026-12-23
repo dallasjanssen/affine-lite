@@ -515,10 +515,12 @@ mod tests {
     );
 
     for table in ["runtime_doc_creators", "doc_blob_ref_projections", "snapshots"] {
-      sqlx::query(&format!("DELETE FROM {table} WHERE workspace_id=$1"))
-        .bind(&workspace_id)
-        .execute(&pool)
-        .await?;
+      sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DELETE FROM {table} WHERE workspace_id=$1"
+      )))
+      .bind(&workspace_id)
+      .execute(&pool)
+      .await?;
     }
     sqlx::query("DELETE FROM workspaces WHERE id=$1")
       .bind(&workspace_id)

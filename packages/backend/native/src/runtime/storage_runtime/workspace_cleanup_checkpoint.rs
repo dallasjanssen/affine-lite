@@ -149,7 +149,7 @@ pub(super) async fn reconcile_orphan_storage_rows(
     .map(|table| format!("SELECT workspace_id FROM {table}"))
     .collect::<Vec<_>>()
     .join(" UNION ");
-  let ids = sqlx::query_scalar::<_, String>(&format!(
+  let ids = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(format!(
     r#"
     WITH storage_workspace_ids AS (
       {tables}
@@ -162,7 +162,7 @@ pub(super) async fn reconcile_orphan_storage_rows(
     ORDER BY storage.workspace_id
     LIMIT $2
     "#,
-  ))
+  )))
   .bind(&last_id)
   .bind(limit)
   .bind(WORKSPACE_CHECKPOINT_KINDS)
@@ -203,11 +203,13 @@ pub(super) async fn delete_orphan_storage_rows(
     .filter(|_| embedding_tables)
     .chain(WORKSPACE_STORAGE_TABLES)
   {
-    let outcome = sqlx::query(&format!("DELETE FROM {table} WHERE workspace_id = $1"))
-      .bind(workspace_id)
-      .execute(&mut *connection)
-      .await
-      .map_err(|error| RuntimeError::database("delete orphan storage rows", error))?;
+    let outcome = sqlx::query(sqlx::AssertSqlSafe(format!(
+      "DELETE FROM {table} WHERE workspace_id = $1"
+    )))
+    .bind(workspace_id)
+    .execute(&mut *connection)
+    .await
+    .map_err(|error| RuntimeError::database("delete orphan storage rows", error))?;
     deleted = deleted.saturating_add(i64::try_from(outcome.rows_affected()).unwrap_or(i64::MAX));
   }
   let checkpoints = sqlx::query(

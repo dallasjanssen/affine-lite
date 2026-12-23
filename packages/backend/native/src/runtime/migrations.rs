@@ -133,7 +133,7 @@ async fn migrate_component(
   pool: &PgPool,
   component: &str,
   advisory_lock: i64,
-  migrations: &[(i32, &[&str])],
+  migrations: &[(i32, &[&'static str])],
 ) -> RuntimeResult<()> {
   let mut transaction = pool
     .begin()
@@ -174,7 +174,7 @@ async fn apply_migration(
   transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
   component: &str,
   version: i32,
-  statements: &[&str],
+  statements: &[&'static str],
 ) -> RuntimeResult<()> {
   let checksum = migration_checksum(statements);
   let applied = sqlx::query("SELECT checksum FROM native_schema_migrations WHERE component=$1 AND version=$2")
@@ -272,7 +272,7 @@ mod tests {
     let admin_pool = PgPool::connect(&database_url).await.unwrap();
     let schema = format!("embedding_migration_{}", uuid::Uuid::new_v4().simple());
     admin_pool
-      .execute(format!("CREATE SCHEMA {schema}").as_str())
+      .execute(sqlx::AssertSqlSafe(format!("CREATE SCHEMA {schema}")))
       .await
       .unwrap();
     let options = database_url
@@ -516,9 +516,9 @@ mod tests {
       .execute(&pool)
       .await
       .unwrap();
-      sqlx::query(&format!(
+      sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE embedding_sources SET {field}={field} || '-changed' WHERE id=$1"
-      ))
+      )))
       .bind(source_id)
       .execute(&pool)
       .await
@@ -557,7 +557,7 @@ mod tests {
 
     pool.close().await;
     admin_pool
-      .execute(format!("DROP SCHEMA {schema} CASCADE").as_str())
+      .execute(sqlx::AssertSqlSafe(format!("DROP SCHEMA {schema} CASCADE")))
       .await
       .unwrap();
   }

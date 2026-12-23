@@ -613,11 +613,11 @@ mod tests {
       tx.rollback().await.unwrap();
     }
     let trigger = format!("rfc21_compactor_{}", uuid::Uuid::new_v4().simple());
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
       "CREATE FUNCTION {trigger}() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RETURN NULL; END$$; CREATE TRIGGER \
        {trigger} BEFORE UPDATE ON snapshots FOR EACH ROW WHEN(NEW.workspace_id='{workspace_id}') EXECUTE FUNCTION \
        {trigger}()"
-    ))
+    )))
     .execute(&pool)
     .await
     .unwrap();
@@ -641,9 +641,9 @@ mod tests {
       .await
       .unwrap();
     assert_eq!(pending, 1);
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
       "DROP TRIGGER {trigger} ON snapshots; DROP FUNCTION {trigger}()"
-    ))
+    )))
     .execute(&pool)
     .await
     .unwrap();
